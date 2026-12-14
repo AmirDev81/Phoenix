@@ -1,0 +1,13 @@
+
+
+
+
+fio add()::int{
+
+    print(22);
+}
+
+fio mio() :: int{
+    add();
+    
+}

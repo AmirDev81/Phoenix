@@ -1,0 +1,179 @@
+#pragma once
+#include <string>
+#include <format>
+#include "ast.h"
+#include"lexer.h"
+
+#include<cstddef>
+class ParserError : public std::runtime_error {
+public:
+	ParserError(const std::string& message, token t)
+		: std::runtime_error(message + std::format(" at line {} column {}", t._line, t._column)) {}
+};
+
+class Parser {
+	//=======================================================OPERATIONS=========================================
+	std::ptrdiff_t _token_index = 0;
+	std::vector<token> _tokens;
+	const token& current() {
+		return _tokens[_token_index];
+	}
+	const token& expect(token_kind tok, const std::string& msg = "Syntax Error") {
+		const token& _token = current();
+		const token& curr = _token;
+		if (_token.kind == tok) {
+			advance();
+			return curr;
+		}
+		throw ParserError(msg, current());
+	}
+	token_kind peek(int offset = 0) {
+		std::ptrdiff_t index = _token_index + offset;
+		if (at_end() || index < 0) return current().kind;
+		if (index >= static_cast<std::ptrdiff_t>(_tokens.size())) return _tokens[_tokens.size() - 1].kind;
+		return _tokens[index].kind;
+	}
+	void advance() {
+		if (!at_end())
+			_token_index++;
+	}
+	bool at_end() {
+		return current().kind == token_kind::eof;
+	}
+	bool consume(const token_kind& tok) {
+		if (current().kind == tok) {
+			advance();
+			return true;
+		}
+		return false;
+	}
+	bool check(const token_kind& tok) {
+		return current().kind == tok;
+	}
+
+	//==================================================INTERANL PARSING==============================================
+	std::unique_ptr<module> parse_module() {
+		if (check(token_kind::kw_const) || check(token_kind::kw_mut) || check(token_kind::ident)) {
+			return parse_module_decl();
+		}
+		if (check(token_kind::kw_fio)) {
+			return parse_fio();
+		}
+		throw ParserError("Invalid module", current());
+	}
+
+	std::unique_ptr<fio_decl> parse_fio() {
+		advance();
+		auto item = std::make_unique<fio_decl>();
+		item->ident = expect(token_kind::ident, "Identifier Expected");
+		expect(token_kind::lparen, "'(' Expected");
+		expect(token_kind::rparen, "')' Expected");
+		expect(token_kind::ascr, "'::' Expected");
+		item->ret = expect(token_kind::kw_int, "Type Expected");
+		item->block = parse_block();
+		return item;
+	}
+	std::unique_ptr<module_decl_node> parse_module_decl() {
+		auto item = std::make_unique<module_decl_node>();
+		if (check(token_kind::kw_const) || check(token_kind::kw_mut)) {
+			item->t_mutability = check(token_kind::kw_const) ? false : true;
+			advance();
+		}
+		item->t_ident = expect(token_kind::ident, "Identifier Expected");
+		expect(token_kind::ascr, "'::' Expected in Module Declations");
+		item->t_type = expect(token_kind::kw_int, "Type Expected");
+
+		if (consume(token_kind::op_assign)) {
+			item->t_exp = parse_expr();
+		}
+		expect(token_kind::semi, "';' Expected");
+		return item;
+	}
+
+	std::unique_ptr<module_assignment> parse_assignment() {
+		auto item = std::make_unique<module_assignment>();
+		item->t_ident = expect(token_kind::ident, "Identifier Expected");
+		expect(token_kind::op_assign, "'=' Expected");
+		item->t_exp = parse_expr();
+
+		expect(token_kind::semi, "';' Expected");
+
+		return item;
+	}
+	std::unique_ptr<block_node> parse_block () {
+		auto item = std::make_unique<block_node>();
+		expect(token_kind::lbrace, "'{' Expected");
+		while (!check(token_kind::rbrace)) {
+			item->items.push_back(parse_block_item());
+		}
+		expect(token_kind::rbrace, "'}' Expected");
+		return item;
+	}
+	std::unique_ptr<block_item> parse_block_item() {
+		if (check(token_kind::kw_print) || check(token_kind::kw_println)) {
+			return parse_print();
+		}
+		if (check(token_kind::ident)) {
+
+			if (peek(1) == token_kind::lparen) {
+				auto item = std::make_unique<fio_call>();
+				item->ident = expect(token_kind::ident, "Identifier Expected");
+				expect(token_kind::lparen, "'(' Expected");
+				expect(token_kind::rparen, "')' Expected");
+				expect(token_kind::semi, "';' Expected");
+				return item;
+			}
+			else {
+				return parse_assignment();
+			}
+		}
+
+
+		throw ParserError("Invalid Block Item",current());
+	}
+	bool check_assignment(int off = 0) {
+		return peek(off) == token_kind::op_assign;
+	}
+	std::unique_ptr<expr> parse_expr() {
+		auto item = std::make_unique<expr>();
+		if (check(token_kind::lit_int) || check(token_kind::ident)) {
+			item->value = current();
+			advance();
+		}
+		return item;
+	}
+	std::unique_ptr<print_call> parse_print() {
+		auto item = std::make_unique<print_call>();
+		item->newLine = check(token_kind::kw_print) ? false : true;
+		advance();
+		expect(token_kind::lparen, "( expected");
+		if (check(token_kind::ident) || check(token_kind::lit_int))
+			item->t_exp = parse_expr();
+		else
+			throw ParserError("print call expected an expression",current());
+		expect(token_kind::rparen, ") expected");
+		expect(token_kind::semi, "';' Expected");
+		return item;
+	}
+
+public:
+	//============================================================PUBLIC METHODES=====================================================
+	std::unique_ptr<program> parse() {
+		auto item = std::make_unique<program>();
+		while (!at_end()) {
+			item->n_modules.push_back(parse_module());
+		}
+		expect(token_kind::eof, "End of file error");
+		return item;
+	}
+	Parser(const std::string& contents) {
+
+		Lexer lex(contents);
+		while (1) {
+			token t = lex.next();
+			_tokens.push_back(t);
+			if (t.kind == token_kind::eof)
+				break;
+		}
+	}
+};
