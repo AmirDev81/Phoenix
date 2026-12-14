@@ -347,9 +347,9 @@ public:
 
     void declare_fio(const fio_decl& fio)
     {
-        llvm::FunctionType* type = llvm::FunctionType::get(_builder.getInt32Ty(),false);
+        llvm::FunctionType* type = llvm::FunctionType::get(getType(fio.ret), false);
         std::string llvmName = fio.ident.value;
-        llvm::Function* function = llvm::Function::Create( type,llvm::Function::ExternalLinkage,llvmName,_module);
+        llvm::Function* function = llvm::Function::Create(type,llvm::Function::ExternalLinkage,llvmName,_module);
         _functions[fio.ident.value] = function;
     }
     void define_fio(const fio_decl& fio)
@@ -357,10 +357,10 @@ public:
         llvm::Function* function = _functions.at(fio.ident.value);
         llvm::BasicBlock* entry = llvm::BasicBlock::Create( _context,"entry",function);
         _builder.SetInsertPoint(entry);
-        visit_fio(fio);
-        // Temporary default return.
-        if (!_builder.GetInsertBlock()->getTerminator())
-            _builder.CreateRet(_builder.getInt32(0));
+        auto returned = visit_block(*fio.block);
+        if (fio.ret == Type::Void && !returned) {
+            _builder.CreateRetVoid();
+        }
     }
     void visit_fio_call(const fio_call& call)
     {
@@ -374,8 +374,12 @@ public:
     // ========================================================
     // AST VISITORS
     // ========================================================
-    void visit_block(const block_node& item) {
+    bool visit_block(const block_node& item) {
+        bool Return = false;
         for (const auto& b : item.items) {
+            if (Return) {
+                return Return;
+            }
             if (auto p = dynamic_cast<const print_call*>(&(*b))) {
                 visit_print(*p);
             }
@@ -384,17 +388,23 @@ public:
             }
             if (auto r = dynamic_cast<const return_stmt*>(&(*b))) {
                 visit_return(*r);
+                Return = true;
             }
         }
+        return Return;
     }
     void visit_return(const return_stmt& item) {
-        int expr = std::stoi(item.exp->value.value);
-        if (!_builder.GetInsertBlock()->getTerminator())
+        if (item.exp == nullptr) {
+            _builder.CreateRetVoid();
+            return;
+        }
+        int expr =  std::stoi(item.exp->value.value);
+        
+        if (!_builder.GetInsertBlock()->getTerminator()) {
+            
             _builder.CreateRet(_builder.getInt32(expr));
-    }
-    void visit_fio(const fio_decl& fio)
-    {
-        visit_block(*fio.block);
+
+        }
     }
     void visit_print(const print_call& statement)
     {
@@ -447,6 +457,14 @@ public:
     void visit_assignment(const module_assignment& item) {
         //if()
             //item->t_exp->value = std::stoi(expect(token_kind::lit_int, "Expected a integer literal").value);
+
+    }
+
+
+    llvm::Type* getType(Type t) {
+        if (t == Type::Int)
+            return _builder.getInt32Ty();
+        return _builder.getVoidTy();
 
     }
 };

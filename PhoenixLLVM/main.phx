@@ -9,6 +9,7 @@ mut X :: int;
 
 fio Add(){
     X = 30;
+    return;
     printLine(X);
 }
 fio Sub() :: int {
