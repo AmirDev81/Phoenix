@@ -14,6 +14,13 @@ struct block_item;
 struct stmt;
 struct return_stmt;
 
+enum Type {
+	Void,
+	Int,
+	Undefined
+};
+
+
 struct node {
 	virtual ~node() {};
 };
@@ -34,13 +41,13 @@ struct program {
 struct module_decl_node : module {
 	bool t_mutability;
 	token t_ident;
-	token t_type;
+	Type t_type;
 	std::unique_ptr<expr> t_exp;
 };
 
 struct fio_decl : module {
 	token ident;
-	token ret;
+	Type ret;
 	std::unique_ptr<block_node> block;
 };
 
@@ -68,4 +75,5 @@ struct block_node {
 
 struct expr : node {
 	token value;
+	Type type;
 };

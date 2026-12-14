@@ -88,6 +88,7 @@ private:
             walk_block_item(*b);
 
             if (auto* s = dynamic_cast<const return_stmt*>(b.get())) {
+                if(!is_same_type(item.ret,s->exp->type))
                 //return type check item.ret and s->exp.get()->value
                 hasReturn = true;
             }
@@ -198,11 +199,8 @@ private:
             throw CheckerError("Cant modify an immutable variable[use 'mut' keyword]", item.t_ident);
         }
     }
-    bool is_same_type(const token_kind& first, const token_kind& second)
+    bool is_same_type(const Type& first, const Type& second)
     {
-        if (first == second) return true;
-        if (first == token_kind::kw_int && second == token_kind::lit_int) return true;
-        if (second == token_kind::kw_int && first == token_kind::lit_int) return true;
-        return false;
+        return first == second;
     }
 };

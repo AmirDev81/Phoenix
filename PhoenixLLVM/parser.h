@@ -61,7 +61,6 @@ class Parser {
 		}
 		throw ParserError("Invalid module", current());
 	}
-	
 	std::unique_ptr<fio_decl> parse_fio() {
 		advance();
 		auto item = std::make_unique<fio_decl>();
@@ -69,7 +68,7 @@ class Parser {
 		expect(token_kind::lparen, "'(' Expected");
 		expect(token_kind::rparen, "')' Expected");
 		expect(token_kind::ascr, "'::' Expected");
-		item->ret = expect(token_kind::kw_int, "Type Expected");
+		item->ret = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
 		item->block = parse_block();
 		return item;
 	}
@@ -81,7 +80,7 @@ class Parser {
 		}
 		item->t_ident = expect(token_kind::ident, "Identifier Expected");
 		expect(token_kind::ascr, "'::' Expected in Module Declations");
-		item->t_type = expect(token_kind::kw_int, "Type Expected");
+		item->t_type = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
 
 		if (consume(token_kind::op_assign)) {
 			item->t_exp = parse_expr();
@@ -119,7 +118,7 @@ class Parser {
 		}
 		if (consume(token_kind::kw_return)) {
 			auto item = std::make_unique<return_stmt>();
-			if (check(token_kind::lit_int)) {
+			if (check(token_kind::lit_int) || check(token_kind::ident)) {
 				item->exp = std::make_unique<expr>();
 				item->exp->value = current();
 				advance();
@@ -157,9 +156,24 @@ class Parser {
 		auto item = std::make_unique<expr>();
 		if (check(token_kind::lit_int) || check(token_kind::ident)) {
 			item->value = current();
-			advance();
+			item->type = parse_type(current().kind);
 		}
 		return item;
+	}
+
+	Type parse_type(const token_kind& t) {
+		switch (t) {
+		case token_kind::kw_int : 
+			advance();
+			return Type::Int;
+			break;
+		case token_kind::lit_int:
+			advance();
+			return Type::Int;
+			break;
+		default:
+			return Type::Undefined;
+		}
 	}
 
 	bool check_assignment(int off = 0) {
