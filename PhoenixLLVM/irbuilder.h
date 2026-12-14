@@ -382,7 +382,17 @@ public:
             if (auto c = dynamic_cast<const fio_call*>(&(*b))) {
                 visit_fio_call(*c);
             }
+            if (auto r = dynamic_cast<const return_stmt*>(&(*b))) {
+                visit_return(*r);
+            }
         }
+    }
+
+
+    void visit_return(const return_stmt& item) {
+        int expr = std::stoi(item.exp->value.value);
+        if (!_builder.GetInsertBlock()->getTerminator())
+            _builder.CreateRet(_builder.getInt32(expr));
     }
     void visit_fio(const fio_decl& fio)
     {

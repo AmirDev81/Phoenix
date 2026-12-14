@@ -1,13 +1,18 @@
-
-
-
-
-fio add()::int{
-
-    print(22);
-}
-
 fio mio() :: int{
-    add();
-    
+    Add();
+    Sub();
+    return 0;
 }
+mut X :: int;
+
+fio Add() :: int {
+    X = 30;
+    printLine(X);
+
+}
+fio Sub() :: int {
+
+    printLine(33);
+    return 11;
+}
+

@@ -59,7 +59,6 @@ public:
         }
     }
 
-
 private:
     void register_fio_decl(const fio_decl& item)
     {
@@ -82,9 +81,19 @@ private:
     }
     void check_fio_body(fio_decl& item)
     {
+        //optional later
+        bool hasReturn = false;
         for (const auto& b : item.block->items)
         {
             walk_block_item(*b);
+
+            if (auto* s = dynamic_cast<const return_stmt*>(b.get())) {
+                //return type check item.ret and s->exp.get()->value
+                hasReturn = true;
+            }
+        }
+        if (!hasReturn) {
+            throw CheckerError(std::format("{} Must return a value",item.ident.value));
         }
     }
     void walk_module_item(const module& item) {
@@ -146,6 +155,7 @@ private:
         const_cast<fio_call&>(item).ref = search->second.declaration;
     }
     void walk_block_item(block_item& item) {
+
         if (auto* s = dynamic_cast<const print_call*>(&item)) {
             check_for_declared_variable(s->t_exp->value);
         }
@@ -156,6 +166,8 @@ private:
         if (auto* s = dynamic_cast<const fio_call*>(&item)) {
             walk_fio_call(*s);
         }
+
+
     }
     void check_for_declared_variable(const token& item) {
         if (item.kind == token_kind::ident) {

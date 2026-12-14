@@ -61,7 +61,7 @@ class Parser {
 		}
 		throw ParserError("Invalid module", current());
 	}
-
+	
 	std::unique_ptr<fio_decl> parse_fio() {
 		advance();
 		auto item = std::make_unique<fio_decl>();
@@ -90,16 +90,6 @@ class Parser {
 		return item;
 	}
 
-	std::unique_ptr<module_assignment> parse_assignment() {
-		auto item = std::make_unique<module_assignment>();
-		item->t_ident = expect(token_kind::ident, "Identifier Expected");
-		expect(token_kind::op_assign, "'=' Expected");
-		item->t_exp = parse_expr();
-
-		expect(token_kind::semi, "';' Expected");
-
-		return item;
-	}
 	std::unique_ptr<block_node> parse_block () {
 		auto item = std::make_unique<block_node>();
 		expect(token_kind::lbrace, "'{' Expected");
@@ -127,19 +117,27 @@ class Parser {
 				return parse_assignment();
 			}
 		}
-
+		if (consume(token_kind::kw_return)) {
+			auto item = std::make_unique<return_stmt>();
+			if (check(token_kind::lit_int)) {
+				item->exp = std::make_unique<expr>();
+				item->exp->value = current();
+				advance();
+			}
+			expect(token_kind::semi, "';' Expected");
+			return item;
+		}
 
 		throw ParserError("Invalid Block Item",current());
 	}
-	bool check_assignment(int off = 0) {
-		return peek(off) == token_kind::op_assign;
-	}
-	std::unique_ptr<expr> parse_expr() {
-		auto item = std::make_unique<expr>();
-		if (check(token_kind::lit_int) || check(token_kind::ident)) {
-			item->value = current();
-			advance();
-		}
+	std::unique_ptr<module_assignment> parse_assignment() {
+		auto item = std::make_unique<module_assignment>();
+		item->t_ident = expect(token_kind::ident, "Identifier Expected");
+		expect(token_kind::op_assign, "'=' Expected");
+		item->t_exp = parse_expr();
+
+		expect(token_kind::semi, "';' Expected");
+
 		return item;
 	}
 	std::unique_ptr<print_call> parse_print() {
@@ -155,7 +153,18 @@ class Parser {
 		expect(token_kind::semi, "';' Expected");
 		return item;
 	}
+	std::unique_ptr<expr> parse_expr() {
+		auto item = std::make_unique<expr>();
+		if (check(token_kind::lit_int) || check(token_kind::ident)) {
+			item->value = current();
+			advance();
+		}
+		return item;
+	}
 
+	bool check_assignment(int off = 0) {
+		return peek(off) == token_kind::op_assign;
+	}
 public:
 	//============================================================PUBLIC METHODES=====================================================
 	std::unique_ptr<program> parse() {

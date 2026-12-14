@@ -12,6 +12,7 @@ struct expr;
 struct block_node;
 struct block_item;
 struct stmt;
+struct return_stmt;
 
 struct node {
 	virtual ~node() {};
@@ -57,11 +58,13 @@ struct fio_call : stmt {
 	token ident;
 	const fio_decl* ref = nullptr;
 };
+struct return_stmt : stmt {
+	std::unique_ptr<expr> exp;
+};
 
 struct block_node {
 	std::vector<std::unique_ptr<block_item>> items;
 };
-
 
 struct expr : node {
 	token value;

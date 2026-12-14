@@ -13,6 +13,7 @@ enum class token_kind {
 	kw_fio,
 	kw_print,
 	kw_println,
+	kw_return,
 
 	op_assign,
 
@@ -154,6 +155,7 @@ private:
 		if (s == "print") return make_token(token_kind::kw_print);
 		if (s == "printLine") return make_token(token_kind::kw_println);
 		if (s == "fio") return make_token(token_kind::kw_fio);
+		if (s == "return") return make_token(token_kind::kw_return);
 		return make_token(token_kind::ident);
 	}
 	token read_number() {
