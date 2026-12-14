@@ -8,13 +8,13 @@
 struct VariableSymbol {
     std::string name;
     bool _mutable;
-    token type;
+    Type type;
     expr exp_value;
 };
 
 struct FunctionSymbol {
     std::string name;
-    token type;
+    Type type;
     const fio_decl* declaration;
     // Return type comes later.
     // Parameter information comes later.
@@ -45,9 +45,9 @@ public:
                 register_fio_decl(*fio);
         }
 
-        auto mainSearch = functions.find("mio");
+        auto mainSearch = functions.find("main");
         if (mainSearch == functions.end()) throw CheckerError("No Main Function");
-        if (mainSearch->second.type.kind != token_kind::kw_int) throw CheckerError("Main Function should have 'int' return type");
+        if (mainSearch->second.type != Type::Int) throw CheckerError("Main Function should have 'int' return type");
 
         for (const auto& item : p.n_modules)
         {
@@ -81,19 +81,38 @@ private:
     }
     void check_fio_body(fio_decl& item)
     {
-        //optional later
         bool hasReturn = false;
         for (const auto& b : item.block->items)
         {
             walk_block_item(*b);
 
             if (auto* s = dynamic_cast<const return_stmt*>(b.get())) {
-                if(!is_same_type(item.ret,s->exp->type))
-                //return type check item.ret and s->exp.get()->value
-                hasReturn = true;
+                if (s->exp != nullptr) {
+                    Type returnedType = s->exp->type;
+
+                    if (s->exp->type == Type::Undefined) {
+                        check_for_declared_variable(s->exp->value);
+                        returnedType = variables[s->exp->value.value].type;
+                    }
+                    
+                    if (item.ret == Type::Void) {
+                        throw CheckerError("cant retrurn values function return type is void", s->exp->value);
+                    }
+
+                    if (!is_same_type(item.ret, returnedType)) {
+                        throw CheckerError("reuturned value must match with function return type", s->exp->value);
+                    }
+                    hasReturn = true;
+                }
+                else {
+                    if (item.ret != Type::Void) {
+                        throw CheckerError(std::format("{} Must return a value", item.ident.value));
+                    }
+                }
             }
         }
-        if (!hasReturn) {
+
+        if (!hasReturn && item.ret != Type::Void) {
             throw CheckerError(std::format("{} Must return a value",item.ident.value));
         }
     }

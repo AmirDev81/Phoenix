@@ -348,7 +348,7 @@ public:
     void declare_fio(const fio_decl& fio)
     {
         llvm::FunctionType* type = llvm::FunctionType::get(_builder.getInt32Ty(),false);
-        std::string llvmName = fio.ident.value == "mio" ? "main" : fio.ident.value;
+        std::string llvmName = fio.ident.value;
         llvm::Function* function = llvm::Function::Create( type,llvm::Function::ExternalLinkage,llvmName,_module);
         _functions[fio.ident.value] = function;
     }
@@ -387,8 +387,6 @@ public:
             }
         }
     }
-
-
     void visit_return(const return_stmt& item) {
         int expr = std::stoi(item.exp->value.value);
         if (!_builder.GetInsertBlock()->getTerminator())

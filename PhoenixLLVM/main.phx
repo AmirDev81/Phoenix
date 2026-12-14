@@ -1,18 +1,19 @@
-fio mio() :: int{
+
+fio main() :: int{
     Add();
     Sub();
     return 0;
 }
+
 mut X :: int;
 
-fio Add() :: int {
+fio Add(){
     X = 30;
     printLine(X);
-
 }
 fio Sub() :: int {
 
     printLine(33);
-    return 11;
+    return 85;
 }
 

@@ -67,8 +67,14 @@ class Parser {
 		item->ident = expect(token_kind::ident, "Identifier Expected");
 		expect(token_kind::lparen, "'(' Expected");
 		expect(token_kind::rparen, "')' Expected");
-		expect(token_kind::ascr, "'::' Expected");
-		item->ret = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
+		if (check(token_kind::ascr)) {
+			advance();
+			item->ret = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
+		}
+		else
+			item->ret = Type::Void;
+
+
 		item->block = parse_block();
 		return item;
 	}
@@ -121,6 +127,7 @@ class Parser {
 			if (check(token_kind::lit_int) || check(token_kind::ident)) {
 				item->exp = std::make_unique<expr>();
 				item->exp->value = current();
+				item->exp->type = parse_type(item->exp->value.kind);
 				advance();
 			}
 			expect(token_kind::semi, "';' Expected");
@@ -152,11 +159,13 @@ class Parser {
 		expect(token_kind::semi, "';' Expected");
 		return item;
 	}
+
 	std::unique_ptr<expr> parse_expr() {
 		auto item = std::make_unique<expr>();
 		if (check(token_kind::lit_int) || check(token_kind::ident)) {
 			item->value = current();
 			item->type = parse_type(current().kind);
+			advance();
 		}
 		return item;
 	}
@@ -164,13 +173,9 @@ class Parser {
 	Type parse_type(const token_kind& t) {
 		switch (t) {
 		case token_kind::kw_int : 
-			advance();
 			return Type::Int;
-			break;
 		case token_kind::lit_int:
-			advance();
 			return Type::Int;
-			break;
 		default:
 			return Type::Undefined;
 		}
