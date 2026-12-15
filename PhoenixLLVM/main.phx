@@ -1,20 +1,9 @@
+mut x :: int;
+fio main():: int {
 
-fio main() :: int{
-    Add();
-    Sub();
+    printLine(x);
+    x = 2;
+    printLine(x);
     return 0;
-}
-
-mut X :: int;
-
-fio Add(){
-    X = 30;
-    return;
-    printLine(X);
-}
-fio Sub() :: int {
-
-    printLine(33);
-    return 85;
 }
 

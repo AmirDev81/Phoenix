@@ -69,11 +69,11 @@ class Parser {
 		expect(token_kind::rparen, "')' Expected");
 		if (check(token_kind::ascr)) {
 			advance();
-			item->ret = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
+			const token& type_token = parse_type();
+			item->ret = parse_type_type(type_token.kind);
 		}
 		else
 			item->ret = Type::Void;
-
 
 		item->block = parse_block();
 		return item;
@@ -86,7 +86,9 @@ class Parser {
 		}
 		item->t_ident = expect(token_kind::ident, "Identifier Expected");
 		expect(token_kind::ascr, "'::' Expected in Module Declations");
-		item->t_type = parse_type(expect(token_kind::kw_int, "Type Expected").kind);
+
+		const token& type_token = parse_type();
+		item->t_type = parse_type_type(type_token.kind);
 
 		if (consume(token_kind::op_assign)) {
 			item->t_exp = parse_expr();
@@ -127,7 +129,7 @@ class Parser {
 			if (check(token_kind::lit_int) || check(token_kind::ident)) {
 				item->exp = std::make_unique<expr>();
 				item->exp->value = current();
-				item->exp->type = parse_type(item->exp->value.kind);
+				item->exp->type = parse_type_type(item->exp->value.kind);
 				advance();
 			}
 			expect(token_kind::semi, "';' Expected");
@@ -159,28 +161,73 @@ class Parser {
 		expect(token_kind::semi, "';' Expected");
 		return item;
 	}
-
 	std::unique_ptr<expr> parse_expr() {
 		auto item = std::make_unique<expr>();
-		if (check(token_kind::lit_int) || check(token_kind::ident)) {
+		if (check_type() || check(token_kind::ident)) {
 			item->value = current();
-			item->type = parse_type(current().kind);
+			item->type = parse_type_type(current().kind);
 			advance();
 		}
 		return item;
 	}
+	bool check_type() {
+		return
+			check(token_kind::lit_int) ||
+			check(token_kind::lit_string) ||
+			check(token_kind::lit_char) ||
+			check(token_kind::kw_true) ||
+			check(token_kind::kw_false);
+	}
+	const token& parse_type() {
+		if (
+			check(token_kind::kw_int) ||
+			check(token_kind::kw_float) ||
+			check(token_kind::kw_char) ||
+			check(token_kind::kw_string) ||
+			check(token_kind::kw_bool)
+			) {
+			const token& t = current();
+			advance();
+			return t;
+		}
+		else {
+			throw ParserError("Valid Type Expected", current());
+		}
+	}
 
-	Type parse_type(const token_kind& t) {
+	Type parse_type_type(const token_kind& t) {
 		switch (t) {
 		case token_kind::kw_int : 
 			return Type::Int;
 		case token_kind::lit_int:
 			return Type::Int;
+
+		case token_kind::kw_float:
+			return Type::Int;
+		case token_kind::lit_float:
+			return Type::Int;
+
+		case token_kind::kw_bool:
+			return Type::Bool;
+		case token_kind::kw_true:
+			return Type::Bool;
+		case token_kind::kw_false:
+			return Type::Bool;
+
+		case token_kind::kw_char:
+			return Type::Char;
+		case token_kind::lit_char:
+			return Type::Char;
+
+		case token_kind::kw_string:
+			return Type::String;
+		case token_kind::lit_string:
+			return Type::String;
+
 		default:
 			return Type::Undefined;
 		}
 	}
-
 	bool check_assignment(int off = 0) {
 		return peek(off) == token_kind::op_assign;
 	}

@@ -99,13 +99,14 @@ int main(int argc, char* argv[])
     std::stringstream buffer;
     buffer << file.rdbuf();
     const std::string& contents = buffer.str();
+
     std::unique_ptr<program> p;
     try {
         Parser _parser(contents);
         p = _parser.parse();
         checker checker;
         checker.check(*p);
-        CodeGenerator g(checker);
+        CodeGenerator g;
         g.generate(*p, outputPath);
     }
     catch (const LexerError& error) {

@@ -6,15 +6,25 @@
 enum class token_kind {
 	ident,
 	lit_int,
+	lit_string,
+	lit_char,
+	lit_float,
+	
 
+	kw_true,
+	kw_false,
 	kw_const,
 	kw_mut,
 	kw_int,
+	kw_float,
+	kw_string,
+	kw_char,
+	kw_bool,
 	kw_fio,
 	kw_print,
 	kw_println,
 	kw_return,
-
+	
 	op_assign,
 
 	semi,
@@ -24,54 +34,29 @@ enum class token_kind {
 	rparen,
 	lbrace,
 	rbrace,
-
+	dot,
+	single_quotes,
+	double_quotes,
 
 	error,
 	eof
 };
-static std::string show_token(token_kind k) {
-	switch (k) {
 
-	case token_kind::ident:
-		return "identifier";
-	case token_kind::lit_int:
-		return "integer literal";
-	case token_kind::kw_int:
-		return "integer keyword";
-	case token_kind::kw_const:
-		return "const keyword";
-	case token_kind::kw_mut:
-		return "mut keyword";
-	case token_kind::semi:
-		return "semicolon";
-	case token_kind::ascr:
-		return "ascription";
-	case token_kind::lparen:
-		return "leftParentethis";
-	case token_kind::rparen:
-		return "rightParentethis";
-	case token_kind::op_assign:
-		return "assign";
-	case token_kind::eof:
-		return "end of file";
-	default:
-		return "error";
-	}
-}
 struct token {
 	token_kind kind;
 	std::string value;
 	int _line = 1;
 	int _column = 1;
 };
-class LexerError : public std::runtime_error {
 
+class LexerError : public std::runtime_error {
 public:
-	LexerError(const std::string& message, token t)
+	LexerError(const std::string& message, const token& t)
 		: std::runtime_error(message + std::format(" at line {} column {}", t._line, t._column)) {}
 	LexerError(const std::string& message, int line, int column)
 		: std::runtime_error(message + std::format(" at line {} column {}", line, column)) {}
 };
+
 class Lexer {
 private:
 	size_t _start = 0;
@@ -91,11 +76,17 @@ private:
 		advance();
 		return true;
 	}
-	const char& peek(int off = 0) {
-		return (_pos + off) < _src.size() ? _src[(_pos + off)] : '\0';
-	}
 	bool at_end() {
 		return _pos >= _src.size();
+	}
+	bool isLetterOrNumber(const char& c) {
+		return ((c & 223) >= 'A' && (c & 223) <= 'Z') || (c >= '0' && c <= '9');
+	}
+	bool isLetter(const char& c) {
+		return ((c & 223) >= 'A' && (c & 223) <= 'Z');
+	}
+	const char& peek(int off = 0) {
+		return (_pos + off) < _src.size() ? _src[(_pos + off)] : '\0';
 	}
 	const char& advance() {
 		if (at_end()) return '\0';
@@ -104,7 +95,7 @@ private:
 		else { ++_column; }
 		return _src[_pos];
 	}
-	token make_token(token_kind t) {
+	token make_token(const token_kind& t) {
 		const std::string& s = _src.substr(_start, _pos - _start);
 		return token{ t,s,_start_line,_start_column };
 	}
@@ -112,12 +103,6 @@ private:
 		_start = _pos;
 		_start_line = _line;
 		_start_column = _column;
-	}
-	bool isLetterOrNumber(const char& c) {
-		return ((c & 223) > 64 && (c & 223) < 91) || ((c & 223) > 47 && (c & 223) < 58);
-	}
-	bool isLetter(const char& c) {
-		return ((c & 223) > 64 && (c & 223) < 91);
 	}
 	//====================================================================================================LEXING
 	void skip_whitespace_and_comments() {
@@ -156,13 +141,27 @@ private:
 		if (s == "printLine") return make_token(token_kind::kw_println);
 		if (s == "fio") return make_token(token_kind::kw_fio);
 		if (s == "return") return make_token(token_kind::kw_return);
+		if (s == "string") return make_token(token_kind::kw_string);
+		if (s == "char") return make_token(token_kind::kw_char);
+		if (s == "float") return make_token(token_kind::kw_float);
+		if (s == "true") return make_token(token_kind::kw_true);
+		if (s == "false") return make_token(token_kind::kw_false);
+		if (s == "bool") return make_token(token_kind::kw_bool);
 		return make_token(token_kind::ident);
 	}
 	token read_number() {
+		bool is_float = false;
 		begin_token();
-		while (isdigit(static_cast<unsigned char>(peek())) && !at_end())
+		while (isdigit(static_cast<unsigned char>(peek())) && !at_end()) {
 			advance();
-		return make_token(token_kind::lit_int);
+			if (check('.')) {
+				if (!is_float)
+					is_float = true;
+				else
+					fail("Invalid form of floating point token");
+			}
+		}
+		return make_token(is_float ? token_kind::lit_char : token_kind::lit_int);
 	}
 	token read_operator_punctuation() {
 		begin_token();
@@ -173,8 +172,64 @@ private:
 		if (match(')')) { return make_token(token_kind::rparen); }
 		if (match('{')) { return make_token(token_kind::lbrace); }
 		if (match('}')) { return make_token(token_kind::rbrace); }
+		if (match('.')) { return make_token(token_kind::dot); }
+		if (match('\'')) { return make_token(token_kind::single_quotes); }
+		if (match('"')) { return make_token(token_kind::double_quotes); }
 		fail("unknow token");
 	}
+	token read_string_literal() {
+		advance();
+		begin_token();
+		while (!at_end()) {
+			if (check('\\')) {
+				advance();
+				if (at_end()) fail("unterminated string literal");
+				char esc = advance();
+				switch (esc) {
+				case 'n': case 't': case 'r': case '\\':
+				case '\'': case '"': case '0':
+					break;
+				default:
+					fail(std::format("unknown escape '\\{}'", esc));
+				}
+				continue;
+			}
+			if (check('"')) { advance(); return make_token(token_kind::lit_string); }
+			advance();
+		}
+		fail("unterminated string literal");
+	}
+	token read_char_literal() {
+		advance();
+		begin_token();
+		int logical = 0;
+		while (!at_end()) {
+			if (check('\\')) {
+				advance();
+				if (at_end()) break;
+				char esc = advance();
+				switch (esc) {
+				case 'n': case 't': case 'r': case '\\':
+				case '\'': case '"': case '0':
+					break;
+				default:
+					fail(std::format("unknown escape '\\{}'", esc));
+				}
+				++logical;
+				continue;
+			}
+			if (check('\'')) {
+				if (logical != 1)
+					fail("char literal must be exactly one character");
+				advance();
+				return make_token(token_kind::lit_char);
+			}
+			advance();
+			++logical;
+		}
+		fail("unterminated char literal");
+	}
+
 
 public:
 	Lexer(const std::string& src) : _src(src) {}
@@ -185,11 +240,18 @@ public:
 			begin_token();
 			return make_token(token_kind::eof);
 		}
-		if (isLetter(static_cast<unsigned char>(peek()))) {
+		const char& c = static_cast<unsigned char>(peek());
+		if (isLetter(c) && c == '_') {
 			return read_identifier_keyword();
 		}
-		if (isdigit(peek())) {
+		if (isdigit(c)) {
 			return read_number();
+		}
+		if (c == '"') {
+			return read_string_literal();
+		}
+		if (c == '\'') {
+			return read_char_literal();
 		}
 		return read_operator_punctuation();
 

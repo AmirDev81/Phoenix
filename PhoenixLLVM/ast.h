@@ -17,9 +17,22 @@ struct return_stmt;
 enum Type {
 	Void,
 	Int,
+	Bool,
+	Char,
+	String,
 	Undefined
 };
 
+std::string getTypeString(Type type) {
+	switch (type) {
+		case Type::Void :
+			return "void";
+		case Type::Int:
+			return "int";
+		default:
+			return "undefined Type";
+	}
+}
 
 struct node {
 	virtual ~node() {};

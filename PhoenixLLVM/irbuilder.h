@@ -192,7 +192,7 @@ public:
 class CodeGenerator
 {
 private:
-
+    std::unordered_map<std::string, VariableSymbol> variables;
     llvm::LLVMContext _context;
     llvm::Module _module;
     llvm::IRBuilder<> _builder;
@@ -202,11 +202,10 @@ private:
     std::unordered_map<std::string, llvm::Function*> _functions;
 public:
 
-    CodeGenerator(const checker& c)
+    CodeGenerator()
         : _context(),
         _module("Phoenix Language", _context),
-        _builder(_context),
-        checker_instance(c)
+        _builder(_context)
     {
         llvm::InitializeNativeTarget();
         llvm::InitializeNativeTargetAsmPrinter();
@@ -219,6 +218,8 @@ public:
         {
             if (auto* fio = dynamic_cast<const fio_decl*>(item.get()))
                 declare_fio(*fio);
+            if (auto* m = dynamic_cast<const module_decl_node*>(item.get()))
+                visit_module_dec(*m);
         }
         for (const auto& item : program.n_modules)
         {
@@ -390,6 +391,9 @@ public:
                 visit_return(*r);
                 Return = true;
             }
+            if (auto r = dynamic_cast<const module_assignment*>(&(*b))) {
+                visit_assignment(*r);
+            }
         }
         return Return;
     }
@@ -428,7 +432,7 @@ public:
             a = std::stoi(statement.t_exp->value.value);
         }
         else {
-            a = std::stoi(checker_instance.variables[statement.t_exp->value.value].exp_value.value.value);
+            a = std::stoi(variables[statement.t_exp->value.value].exp_value.value.value);
         }
 
         llvm::Value* number = _builder.getInt32(a);
@@ -450,16 +454,22 @@ public:
         _builder.CreateCall(_printf,{ _formatString, number });
     }
     void visit_module_dec(const module_decl_node& item) {
-        //checker::variables.
-            //item->t_exp->value = std::stoi(expect(token_kind::lit_int, "Expected a integer literal").value);
-
+        auto exp = std::make_unique<expr>();
+        if (item.t_exp != nullptr) {
+            exp->value = item.t_exp->value;
+        }
+        else {
+            //assign defualt value based on type
+            //get defulat values function later
+            exp->value.value = "0";
+        }
+        variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type,*exp }));
     }
+
     void visit_assignment(const module_assignment& item) {
-        //if()
-            //item->t_exp->value = std::stoi(expect(token_kind::lit_int, "Expected a integer literal").value);
+        variables[item.t_ident.value].exp_value.value.value = item.t_exp->value.value;
 
     }
-
 
     llvm::Type* getType(Type t) {
         if (t == Type::Int)

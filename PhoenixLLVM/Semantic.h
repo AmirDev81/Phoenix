@@ -9,14 +9,12 @@ struct VariableSymbol {
     std::string name;
     bool _mutable;
     Type type;
-    expr exp_value;
 };
 
 struct FunctionSymbol {
     std::string name;
     Type type;
     const fio_decl* declaration;
-    // Return type comes later.
     // Parameter information comes later.
 };
 
@@ -139,17 +137,12 @@ private:
             throw CheckerError("Cannot declare an identifier more than once", item.t_ident);
         }
         else {
-
-            auto exp = std::make_unique<expr>();
             if (item.t_exp != nullptr) {
-                exp->value = item.t_exp->value;
+                if (item.t_type != item.t_exp->type){
+                    throw CheckerError(std::format("Cant assign {} to a {}", getTypeString(item.t_exp->type), getTypeString(item.t_type)));
+                }
             }
-            else {
-                //assign defualt value based on type
-                //get defulat values function later
-                exp->value.value = "0";
-            }
-            variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type,*exp }));
+            variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type}));
         }
     }
     void functions_dublicate_check(const fio_decl& item)
@@ -205,17 +198,14 @@ private:
         }
     }
     void walk_module_assignment(const module_assignment& item) {
-
-        //auto search = variables.find(item.t_ident.value); search != variables.end()
         if (!variables.contains(item.t_ident.value)){
             throw CheckerError("Cant assign a variable without declaring it first", item.t_ident);
         }
-        else if(variables[item.t_ident.value]._mutable) {
-            //type check later
-            variables[item.t_ident.value].exp_value.value.value = item.t_exp->value.value;
-        }
-        else {
+        else if(!variables[item.t_ident.value]._mutable) {
             throw CheckerError("Cant modify an immutable variable[use 'mut' keyword]", item.t_ident);
+        }
+        else if (variables[item.t_ident.value].type != item.t_exp.get()->type) {
+            throw CheckerError(std::format("Cant assign {} to a {}",getTypeString(item.t_exp.get()->type), getTypeString(variables[item.t_ident.value].type)));
         }
     }
     bool is_same_type(const Type& first, const Type& second)
