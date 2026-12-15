@@ -1,9 +1,19 @@
-mut x :: int;
-fio main():: int {
+/*
+This is
+Phoenix Programming
 
-    printLine(x);
-    x = 2;
-    printLine(x);
+*/
+mut X :: float = 3.14;
+mut h :: string = "hello";
+
+
+fio main() :: int{
+    
+    //printLine(h);
+    printLine(X);
+    X = 2.2;
+    
     return 0;
 }
+
 

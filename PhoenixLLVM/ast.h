@@ -15,12 +15,14 @@ struct stmt;
 struct return_stmt;
 
 enum Type {
-	Void,
+
 	Int,
 	Bool,
 	Char,
 	String,
-	Undefined
+	Float,
+	Undefined,
+	Void,
 };
 
 std::string getTypeString(Type type) {

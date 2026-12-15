@@ -185,6 +185,14 @@ public:
 };
 
 
+struct VariableSymbolIR {
+    std::string name;
+    bool _mutable;
+    Type type;
+    expr exp_value;
+};
+
+
 // ============================================================
 // CODE GENERATOR
 // ============================================================
@@ -192,7 +200,7 @@ public:
 class CodeGenerator
 {
 private:
-    std::unordered_map<std::string, VariableSymbol> variables;
+    std::unordered_map<std::string, VariableSymbolIR> variables;
     llvm::LLVMContext _context;
     llvm::Module _module;
     llvm::IRBuilder<> _builder;
@@ -345,10 +353,9 @@ public:
                     }
                     return true;
     }
-
     void declare_fio(const fio_decl& fio)
     {
-        llvm::FunctionType* type = llvm::FunctionType::get(getType(fio.ret), false);
+        llvm::FunctionType* type = llvm::FunctionType::get(get_type(fio.ret), false);
         std::string llvmName = fio.ident.value;
         llvm::Function* function = llvm::Function::Create(type,llvm::Function::ExternalLinkage,llvmName,_module);
         _functions[fio.ident.value] = function;
@@ -412,69 +419,141 @@ public:
     }
     void visit_print(const print_call& statement)
     {
-        llvm::FunctionType* printfType =
-            llvm::FunctionType::get(
-                _builder.getInt32Ty(),
-                _builder.getInt8Ty()->getPointerTo(),
-                true
-            );
-
-        _printf = _module.getOrInsertFunction(
-            "printf",
-            printfType
-        );
+        llvm::FunctionType* printfType = llvm::FunctionType::get(_builder.getInt32Ty(),_builder.getInt8Ty()->getPointerTo(),true);
+        _printf = _module.getOrInsertFunction("printf",printfType);
 
         if (!statement.t_exp)
             return;
 
-        int a = 0;
-        if (statement.t_exp->value.kind == token_kind::lit_int) {
-            a = std::stoi(statement.t_exp->value.value);
+
+        llvm::Value* value;
+
+        if (statement.t_exp->type == Type::Undefined) {
+            statement.t_exp->type = variables[statement.t_exp->value.value].type;
+            auto t = variables[statement.t_exp->value.value].exp_value;
+            value = get_expression(t,true, statement.t_exp->value.value);
         }
         else {
-            a = std::stoi(variables[statement.t_exp->value.value].exp_value.value.value);
+            value = get_expression(*statement.t_exp.get(),false);
         }
 
-        llvm::Value* number = _builder.getInt32(a);
-        llvm::Constant* formatString = llvm::ConstantDataArray::getString(_context,statement.newLine ? "%d\n" : "%d",true);
+        llvm::Value* _formatString = get_format_string(statement.t_exp->type,statement.newLine);
 
-
-        auto* globalString = new llvm::GlobalVariable(
-            _module,
-            formatString->getType(),
-            true,
-            llvm::GlobalValue::PrivateLinkage,
-            formatString,
-            ".str"
-        );
-
-        _formatString = llvm::ConstantExpr::getPointerCast(globalString,_builder.getInt8Ty()->getPointerTo() );
         assert(_formatString != nullptr);
         assert(_printf.getCallee() != nullptr);
-        _builder.CreateCall(_printf,{ _formatString, number });
+        _builder.CreateCall(_printf,{ _formatString, value });
     }
     void visit_module_dec(const module_decl_node& item) {
         auto exp = std::make_unique<expr>();
         if (item.t_exp != nullptr) {
             exp->value = item.t_exp->value;
+            exp->type = item.t_exp->type;
         }
         else {
             //assign defualt value based on type
             //get defulat values function later
-            exp->value.value = "0";
+            exp->value.value = get_defualt_uninitialized(item.t_type);;
         }
-        variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type,*exp }));
+        variables.insert(std::make_pair(item.t_ident.value, VariableSymbolIR{ item.t_ident.value,item.t_mutability,item.t_type,*exp }));
     }
-
     void visit_assignment(const module_assignment& item) {
         variables[item.t_ident.value].exp_value.value.value = item.t_exp->value.value;
+    }
+    std::string get_defualt_uninitialized(Type t) {
+
+        switch (t) {
+            case Type::Int:
+                return "0";
+            case Type::Bool:
+                return "0";
+            case Type::Char:
+            case Type::String:
+                return "";
+            case Type::Float:
+                return "0";
+            default :
+                return "";
+        }
 
     }
+    llvm::Type* get_type(Type t) {
 
-    llvm::Type* getType(Type t) {
-        if (t == Type::Int)
+        switch (t) {
+        case Type::Int:
             return _builder.getInt32Ty();
-        return _builder.getVoidTy();
+        case Type::Bool:
+            return _builder.getInt1Ty();
+        case Type::Char:
+            return _builder.getInt8Ty();
+        case Type::String:
+            return llvm::PointerType::getUnqual(_context);
+        case Type::Float:
+            return _builder.getFloatTy();;
+        case Type::Void:
+            return _builder.getVoidTy();
+        default:
+            return nullptr;
+        }
+    }
+    llvm::Value* get_format_string(Type t,bool newLine) {
+        switch (t)
+        {
+        case Int:
+            return _builder.CreateGlobalStringPtr(newLine ? "%d\n" : "%d");
+        case Char:
+            return _builder.CreateGlobalStringPtr(newLine ? "%c\n" : "%c");
+        case Float :
+            return _builder.CreateGlobalStringPtr(newLine ? "%g\n" : "%g");
+        case Bool :
+            return _builder.CreateGlobalStringPtr(newLine ? "%c\n" : "%c");
+        case String:
+            return _builder.CreateGlobalStringPtr(newLine ? "%s\n" : "%s");
+        default:
+            throw std::runtime_error("Unsupported print type");
+        }
+    }
+    llvm::Value* get_expression(const expr& e,bool fromTable,const std::string add = "") {
 
+        auto exp = fromTable ? variables[add].exp_value : e;
+        switch (exp.type) {
+        case Int:
+            if (exp.value.kind == token_kind::lit_int) {
+                return _builder.getInt32(std::stoi(exp.value.value));
+            }
+            else {
+                return _builder.getInt32(std::stoi(variables[exp.value.value].exp_value.value.value));
+            }
+
+        case Float:
+            if (exp.value.kind == token_kind::lit_float) {
+                return _builder.CreateFPExt(llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(exp.value.value)), llvm::Type::getDoubleTy(_context));
+            }
+            else {
+                return _builder.CreateFPExt(llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(variables[exp.value.value].exp_value.value.value)), llvm::Type::getDoubleTy(_context));
+            }
+        case Char:
+            if (exp.value.kind == token_kind::lit_char) {
+                return _builder.getInt8(std::stoi(exp.value.value));
+            }
+            else {
+                return _builder.getInt8(std::stoi(variables[exp.value.value].exp_value.value.value));
+            }
+
+        case Bool:
+            if (exp.value.kind == token_kind::kw_true) {
+                return _builder.CreateGlobalStringPtr("True");
+            }
+            if (exp.value.kind == token_kind::kw_false) {
+                return _builder.CreateGlobalStringPtr("False");
+            }
+            else {
+                if (std::stoi(variables[exp.value.value].exp_value.value.value) == 1)
+                    return _builder.CreateGlobalStringPtr("True");
+                else
+                    return _builder.CreateGlobalStringPtr("False");
+            }
+        case String:
+            return _builder.CreateGlobalStringPtr(exp.value.value);
+        }
     }
 };

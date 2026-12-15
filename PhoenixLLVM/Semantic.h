@@ -9,6 +9,7 @@ struct VariableSymbol {
     std::string name;
     bool _mutable;
     Type type;
+    expr exp_value;
 };
 
 struct FunctionSymbol {
@@ -30,6 +31,7 @@ public:
 
 
 class checker {
+
 public:
 
     std::unordered_map<std::string, VariableSymbol> variables;
@@ -97,7 +99,7 @@ private:
                         throw CheckerError("cant retrurn values function return type is void", s->exp->value);
                     }
 
-                    if (!is_same_type(item.ret, returnedType)) {
+                    if (item.ret != returnedType) {
                         throw CheckerError("reuturned value must match with function return type", s->exp->value);
                     }
                     hasReturn = true;
@@ -138,7 +140,14 @@ private:
         }
         else {
             if (item.t_exp != nullptr) {
-                if (item.t_type != item.t_exp->type){
+                Type t = item.t_exp->type;
+
+                if (t == Type::Undefined) {
+                    check_for_declared_variable(item.t_exp->value);
+                    t = variables[item.t_exp->value.value].type;
+                }
+                
+                if (item.t_type != t){
                     throw CheckerError(std::format("Cant assign {} to a {}", getTypeString(item.t_exp->type), getTypeString(item.t_type)));
                 }
             }
@@ -164,7 +173,6 @@ private:
             throw CheckerError("Undefined Function", item.ident);
         }
 
-        // Resolve the AST reference.
         const_cast<fio_call&>(item).ref = search->second.declaration;
     }
     void walk_block_item(block_item& item) {
@@ -182,6 +190,7 @@ private:
 
 
     }
+
     void check_for_declared_variable(const token& item) {
         if (item.kind == token_kind::ident) {
             if (!variables.contains(item.value)) {
@@ -189,6 +198,7 @@ private:
             }
         }
     }
+
     void all_dublicate_check(const token& t) {
 
         if (!all_names.insert(t.value).second) {
@@ -204,12 +214,16 @@ private:
         else if(!variables[item.t_ident.value]._mutable) {
             throw CheckerError("Cant modify an immutable variable[use 'mut' keyword]", item.t_ident);
         }
-        else if (variables[item.t_ident.value].type != item.t_exp.get()->type) {
+        
+        Type t = item.t_exp->type;
+
+        if (t == Type::Undefined) {
+            check_for_declared_variable(item.t_exp->value);
+            t = variables[item.t_exp->value.value].type;
+        }
+        
+        if (variables[item.t_ident.value].type != t) {
             throw CheckerError(std::format("Cant assign {} to a {}",getTypeString(item.t_exp.get()->type), getTypeString(variables[item.t_ident.value].type)));
         }
-    }
-    bool is_same_type(const Type& first, const Type& second)
-    {
-        return first == second;
     }
 };

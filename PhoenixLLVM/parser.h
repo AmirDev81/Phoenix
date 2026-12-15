@@ -153,10 +153,12 @@ class Parser {
 		item->newLine = check(token_kind::kw_print) ? false : true;
 		advance();
 		expect(token_kind::lparen, "( expected");
-		if (check(token_kind::ident) || check(token_kind::lit_int))
+
+		if (check(token_kind::ident) || check_type())
 			item->t_exp = parse_expr();
 		else
 			throw ParserError("print call expected an expression",current());
+
 		expect(token_kind::rparen, ") expected");
 		expect(token_kind::semi, "';' Expected");
 		return item;
@@ -170,10 +172,13 @@ class Parser {
 		}
 		return item;
 	}
+
+
 	bool check_type() {
 		return
 			check(token_kind::lit_int) ||
 			check(token_kind::lit_string) ||
+			check(token_kind::lit_float) ||
 			check(token_kind::lit_char) ||
 			check(token_kind::kw_true) ||
 			check(token_kind::kw_false);
@@ -194,7 +199,6 @@ class Parser {
 			throw ParserError("Valid Type Expected", current());
 		}
 	}
-
 	Type parse_type_type(const token_kind& t) {
 		switch (t) {
 		case token_kind::kw_int : 
@@ -203,9 +207,9 @@ class Parser {
 			return Type::Int;
 
 		case token_kind::kw_float:
-			return Type::Int;
+			return Type::Float;
 		case token_kind::lit_float:
-			return Type::Int;
+			return Type::Float;
 
 		case token_kind::kw_bool:
 			return Type::Bool;

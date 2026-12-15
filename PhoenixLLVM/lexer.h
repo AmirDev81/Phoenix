@@ -154,14 +154,14 @@ private:
 		begin_token();
 		while (isdigit(static_cast<unsigned char>(peek())) && !at_end()) {
 			advance();
-			if (check('.')) {
+			if (match('.')) {
 				if (!is_float)
 					is_float = true;
 				else
 					fail("Invalid form of floating point token");
 			}
 		}
-		return make_token(is_float ? token_kind::lit_char : token_kind::lit_int);
+		return make_token(is_float ? token_kind::lit_float : token_kind::lit_int);
 	}
 	token read_operator_punctuation() {
 		begin_token();
@@ -194,7 +194,12 @@ private:
 				}
 				continue;
 			}
-			if (check('"')) { advance(); return make_token(token_kind::lit_string); }
+			if (check('\"')) 
+			{ 
+				token t = make_token(token_kind::lit_string);
+				advance(); 
+				return t;
+			}
 			advance();
 		}
 		fail("unterminated string literal");
@@ -241,7 +246,7 @@ public:
 			return make_token(token_kind::eof);
 		}
 		const char& c = static_cast<unsigned char>(peek());
-		if (isLetter(c) && c == '_') {
+		if (isLetter(c) || c == '_') {
 			return read_identifier_keyword();
 		}
 		if (isdigit(c)) {
