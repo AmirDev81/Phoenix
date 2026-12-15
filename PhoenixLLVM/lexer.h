@@ -184,7 +184,7 @@ private:
 			if (check('\\')) {
 				advance();
 				if (at_end()) fail("unterminated string literal");
-				char esc = advance();
+				char esc = static_cast<unsigned char>(peek());
 				switch (esc) {
 				case 'n': case 't': case 'r': case '\\':
 				case '\'': case '"': case '0':

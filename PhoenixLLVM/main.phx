@@ -5,15 +5,17 @@ Phoenix Programming
 */
 mut X :: float = 3.14;
 mut h :: string = "hello";
-
+mut b :: bool = h;
 
 fio main() :: int{
-    
-    //printLine(h);
+    printLine("fuck\nYOU");
+    printLine(b);
+    printLine(true);
+    X = 2.0;
     printLine(X);
-    X = 2.2;
     
     return 0;
 }
+
 
 

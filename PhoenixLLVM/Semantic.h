@@ -148,7 +148,7 @@ private:
                 }
                 
                 if (item.t_type != t){
-                    throw CheckerError(std::format("Cant assign {} to a {}", getTypeString(item.t_exp->type), getTypeString(item.t_type)));
+                    throw CheckerError(std::format("Cant assign {} to a {}", getTypeString(t), getTypeString(item.t_type)));
                 }
             }
             variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type}));

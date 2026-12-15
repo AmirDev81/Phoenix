@@ -409,14 +409,17 @@ public:
             _builder.CreateRetVoid();
             return;
         }
-        int expr =  std::stoi(item.exp->value.value);
-        
+        auto exp = *item.exp.get();
+        if (item.exp.get()->value.kind == token_kind::ident) {
+            exp = variables[item.exp->value.value].exp_value;
+        }
         if (!_builder.GetInsertBlock()->getTerminator()) {
-            
-            _builder.CreateRet(_builder.getInt32(expr));
-
+            _builder.CreateRet(get_expression(exp));
         }
     }
+
+
+
     void visit_print(const print_call& statement)
     {
         llvm::FunctionType* printfType = llvm::FunctionType::get(_builder.getInt32Ty(),_builder.getInt8Ty()->getPointerTo(),true);
@@ -427,16 +430,27 @@ public:
 
 
         llvm::Value* value;
-
+        expr e;
         if (statement.t_exp->type == Type::Undefined) {
             statement.t_exp->type = variables[statement.t_exp->value.value].type;
-            auto t = variables[statement.t_exp->value.value].exp_value;
-            value = get_expression(t,true, statement.t_exp->value.value);
+            e = variables[statement.t_exp->value.value].exp_value;
         }
         else {
-            value = get_expression(*statement.t_exp.get(),false);
+            e = *statement.t_exp.get();
+        }
+        value = get_expression(e);
+
+        if (statement.t_exp->type == Type::Float)
+        {
+            value = _builder.CreateFPExt(value,llvm::Type::getDoubleTy(_context));
         }
 
+        if (statement.t_exp->type == Type::Bool) {
+            value = _builder.CreateSelect(value, _builder.CreateGlobalStringPtr("True"), _builder.CreateGlobalStringPtr("False"));
+        }
+        
+        
+        
         llvm::Value* _formatString = get_format_string(statement.t_exp->type,statement.newLine);
 
         assert(_formatString != nullptr);
@@ -505,55 +519,35 @@ public:
         case Float :
             return _builder.CreateGlobalStringPtr(newLine ? "%g\n" : "%g");
         case Bool :
-            return _builder.CreateGlobalStringPtr(newLine ? "%c\n" : "%c");
+            return _builder.CreateGlobalStringPtr(newLine ? "%s\n" : "%s");
         case String:
             return _builder.CreateGlobalStringPtr(newLine ? "%s\n" : "%s");
         default:
             throw std::runtime_error("Unsupported print type");
         }
     }
-    llvm::Value* get_expression(const expr& e,bool fromTable,const std::string add = "") {
 
-        auto exp = fromTable ? variables[add].exp_value : e;
-        switch (exp.type) {
-        case Int:
-            if (exp.value.kind == token_kind::lit_int) {
-                return _builder.getInt32(std::stoi(exp.value.value));
-            }
-            else {
-                return _builder.getInt32(std::stoi(variables[exp.value.value].exp_value.value.value));
-            }
 
-        case Float:
-            if (exp.value.kind == token_kind::lit_float) {
-                return _builder.CreateFPExt(llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(exp.value.value)), llvm::Type::getDoubleTy(_context));
-            }
-            else {
-                return _builder.CreateFPExt(llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(variables[exp.value.value].exp_value.value.value)), llvm::Type::getDoubleTy(_context));
-            }
-        case Char:
-            if (exp.value.kind == token_kind::lit_char) {
-                return _builder.getInt8(std::stoi(exp.value.value));
-            }
-            else {
-                return _builder.getInt8(std::stoi(variables[exp.value.value].exp_value.value.value));
-            }
-
-        case Bool:
-            if (exp.value.kind == token_kind::kw_true) {
-                return _builder.CreateGlobalStringPtr("True");
-            }
-            if (exp.value.kind == token_kind::kw_false) {
-                return _builder.CreateGlobalStringPtr("False");
-            }
-            else {
-                if (std::stoi(variables[exp.value.value].exp_value.value.value) == 1)
-                    return _builder.CreateGlobalStringPtr("True");
-                else
-                    return _builder.CreateGlobalStringPtr("False");
-            }
+    llvm::Value* get_expression(const expr& e) {
+        switch (e.type) {
+        case Int: {
+            auto a = e.value.kind == token_kind::lit_int ? e.value.value : variables[e.value.value].exp_value.value.value;
+            return _builder.getInt32(std::stoi(a));
+        }
+        case Float: {
+            auto aa = e.value.kind == token_kind::lit_float ? e.value.value : variables[e.value.value].exp_value.value.value;
+            return llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(aa));
+        }
+        case Char: {
+            char c = e.value.kind == token_kind::lit_char ? e.value.value[0] : variables[e.value.value].exp_value.value.value[0];
+            return _builder.getInt8(static_cast<unsigned char>(c));
+        }
+        case Bool: {
+            bool b = e.value.kind == token_kind::kw_true || variables[e.value.value].exp_value.value.value == "true" ? true : false;
+            return _builder.getInt1(b);;
+        }
         case String:
-            return _builder.CreateGlobalStringPtr(exp.value.value);
+            return _builder.CreateGlobalStringPtr(e.value.value);
         }
     }
 };

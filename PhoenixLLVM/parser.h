@@ -96,7 +96,6 @@ class Parser {
 		expect(token_kind::semi, "';' Expected");
 		return item;
 	}
-
 	std::unique_ptr<block_node> parse_block () {
 		auto item = std::make_unique<block_node>();
 		expect(token_kind::lbrace, "'{' Expected");
@@ -126,12 +125,7 @@ class Parser {
 		}
 		if (consume(token_kind::kw_return)) {
 			auto item = std::make_unique<return_stmt>();
-			if (check(token_kind::lit_int) || check(token_kind::ident)) {
-				item->exp = std::make_unique<expr>();
-				item->exp->value = current();
-				item->exp->type = parse_type_type(item->exp->value.kind);
-				advance();
-			}
+			item->exp = parse_expr();
 			expect(token_kind::semi, "';' Expected");
 			return item;
 		}
@@ -172,8 +166,6 @@ class Parser {
 		}
 		return item;
 	}
-
-
 	bool check_type() {
 		return
 			check(token_kind::lit_int) ||

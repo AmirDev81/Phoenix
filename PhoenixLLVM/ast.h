@@ -31,6 +31,14 @@ std::string getTypeString(Type type) {
 			return "void";
 		case Type::Int:
 			return "int";
+		case Type::Float:
+			return "float";
+		case Type::Char:
+			return "char";
+		case Type::String:
+			return "string";
+		case Type::Bool :
+			return "bool";
 		default:
 			return "undefined Type";
 	}
