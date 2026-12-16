@@ -1,4 +1,4 @@
-for now the compiler has  parts 
+for now the compiler has : 
 
 
 Lexical Analysis : see "lexer.h";
