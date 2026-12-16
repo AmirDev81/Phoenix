@@ -1,7 +1,7 @@
 for now the compiler has  parts 
 
 
-Lexical Analysis : see "lexer.h"
+Lexical Analysis : see "lexer.h"\n
 Syntax Analysis : see "parser.h"
 Abstract Syntax Tree (structs) : see "ast.h"
 Semantic Analysis : see "semantic.h"
