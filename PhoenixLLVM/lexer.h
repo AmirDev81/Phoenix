@@ -9,7 +9,7 @@ enum class token_kind {
 	lit_string,
 	lit_char,
 	lit_float,
-	
+
 
 	kw_true,
 	kw_false,
@@ -20,12 +20,38 @@ enum class token_kind {
 	kw_string,
 	kw_char,
 	kw_bool,
-	kw_fio,
+	kw_forge,
 	kw_print,
 	kw_println,
 	kw_return,
-	
-	op_assign,
+	kw_var,
+
+	// Arithmetic
+	op_plus,       
+	op_minus,      
+	op_multiply,   
+	op_divide,     
+	op_modulo,     // %
+
+	// Comparison
+	op_equal,      // =:
+	op_not_equal,  // !:
+	op_less,       // <
+	op_greater,    // >
+	op_less_equal, // <=
+	op_greater_equal, // >=
+
+	// Logical
+	op_and,        // &&
+	op_or,         // ||
+	op_not,        // !
+
+	// Assignment
+	op_assign,     // =
+	op_plus_assign,    // +=
+	op_minus_assign,   // -=
+	op_multiply_assign,// *=
+	op_divide_assign,   // /=
 
 	semi,
 	ascr,
@@ -37,6 +63,7 @@ enum class token_kind {
 	dot,
 	single_quotes,
 	double_quotes,
+	comma,//comma
 
 	error,
 	eof
@@ -134,19 +161,22 @@ private:
 	}
 	token check_keyword() {
 		const std::string& s = _src.substr(_start, _pos - _start);
-		if (s == "int") return make_token(token_kind::kw_int);
-		if (s == "const") return make_token(token_kind::kw_const);
-		if (s == "mut") return make_token(token_kind::kw_mut);
 		if (s == "print") return make_token(token_kind::kw_print);
-		if (s == "printLine") return make_token(token_kind::kw_println);
-		if (s == "fio") return make_token(token_kind::kw_fio);
-		if (s == "return") return make_token(token_kind::kw_return);
-		if (s == "string") return make_token(token_kind::kw_string);
-		if (s == "char") return make_token(token_kind::kw_char);
+		if (s == "printline") return make_token(token_kind::kw_println);
+		
+		if (s == "forge") return make_token(token_kind::kw_forge);
 		if (s == "float") return make_token(token_kind::kw_float);
-		if (s == "true") return make_token(token_kind::kw_true);
 		if (s == "false") return make_token(token_kind::kw_false);
+		
+		if (s == "int") return make_token(token_kind::kw_int);
+		if (s == "mut") return make_token(token_kind::kw_mut);
+		if (s == "var") return make_token(token_kind::kw_var);
+		if (s == "char") return make_token(token_kind::kw_char);
+		if (s == "true") return make_token(token_kind::kw_true);
 		if (s == "bool") return make_token(token_kind::kw_bool);
+		if (s == "const") return make_token(token_kind::kw_const);
+		if (s == "string") return make_token(token_kind::kw_string);
+		if (s == "return") return make_token(token_kind::kw_return);
 		return make_token(token_kind::ident);
 	}
 	token read_number() {
@@ -165,16 +195,29 @@ private:
 	}
 	token read_operator_punctuation() {
 		begin_token();
-		if (match('=')) { return make_token(token_kind::op_assign); }
-		if (match(':')) { return (match(':')) ? make_token(token_kind::ascr) : make_token(token_kind::colon); }
+
 		if (match(';')) { return make_token(token_kind::semi); }
 		if (match('(')) { return make_token(token_kind::lparen); }
 		if (match(')')) { return make_token(token_kind::rparen); }
 		if (match('{')) { return make_token(token_kind::lbrace); }
 		if (match('}')) { return make_token(token_kind::rbrace); }
 		if (match('.')) { return make_token(token_kind::dot); }
-		if (match('\'')) { return make_token(token_kind::single_quotes); }
+		if (match('\'')){ return make_token(token_kind::single_quotes); }
 		if (match('"')) { return make_token(token_kind::double_quotes); }
+		if (match('%')) { return make_token(token_kind::op_modulo); }
+		if (match('=')) { return make_token(match(':') ? token_kind::op_equal : token_kind::op_assign); }
+		if (match(':')) { return make_token(match(':') ? token_kind::ascr : token_kind::colon); }
+		if (match('+')) { return make_token(match('=') ? token_kind::op_plus_assign : token_kind::op_plus);}
+		if (match('-')) { return make_token(match('=') ? token_kind::op_minus_assign : token_kind::op_minus); }
+		if (match('*')) { return make_token(match('=') ? token_kind::op_multiply_assign : token_kind::op_multiply); }
+		if (match('/')) { return make_token(match('=') ? token_kind::op_divide_assign : token_kind::op_divide); }
+		if (match('!')) { return make_token( match(':') ? token_kind::op_not_equal : token_kind::op_not); }
+		if (match('<')) { return make_token( match('=') ? token_kind::op_less_equal : token_kind::op_less); }
+		if (match('>')) { return make_token( match('=') ? token_kind::op_greater_equal : token_kind::op_greater); }
+		if (match('&')) { if (match('&')) return make_token(token_kind::op_or);}
+		if (match('|')) { if (match('|')) return make_token(token_kind::op_or);}
+		if (match(',')) { return make_token(token_kind::comma);}
+
 		fail("unknow token");
 	}
 	token read_string_literal() {
@@ -234,11 +277,9 @@ private:
 		}
 		fail("unterminated char literal");
 	}
-
-
 public:
 	Lexer(const std::string& src) : _src(src) {}
-	token next() {
+	inline token next() {
 		skip_whitespace_and_comments();
 
 		if (at_end()) {

@@ -417,9 +417,6 @@ public:
             _builder.CreateRet(get_expression(exp));
         }
     }
-
-
-
     void visit_print(const print_call& statement)
     {
         llvm::FunctionType* printfType = llvm::FunctionType::get(_builder.getInt32Ty(),_builder.getInt8Ty()->getPointerTo(),true);

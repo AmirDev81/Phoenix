@@ -56,7 +56,7 @@ class Parser {
 		if (check(token_kind::kw_const) || check(token_kind::kw_mut) || check(token_kind::ident)) {
 			return parse_module_decl();
 		}
-		if (check(token_kind::kw_fio)) {
+		if (check(token_kind::kw_forge)) {
 			return parse_fio();
 		}
 		throw ParserError("Invalid module", current());
@@ -106,11 +106,18 @@ class Parser {
 		return item;
 	}
 	std::unique_ptr<block_item> parse_block_item() {
+
 		if (check(token_kind::kw_print) || check(token_kind::kw_println)) {
 			return parse_print();
 		}
+		if (check(token_kind::kw_const) || check(token_kind::kw_mut) || check(token_kind::kw_var)) {
+			return parse_local_decl();
+		}
 		if (check(token_kind::ident)) {
 
+			if (peek(1) == token_kind::ascr) {
+				return parse_local_decl();
+			}
 			if (peek(1) == token_kind::lparen) {
 				auto item = std::make_unique<fio_call>();
 				item->ident = expect(token_kind::ident, "Identifier Expected");
@@ -119,9 +126,11 @@ class Parser {
 				expect(token_kind::semi, "';' Expected");
 				return item;
 			}
-			else {
+			else if(peek(1) == token_kind::op_assign)
+			{
 				return parse_assignment();
 			}
+			throw ParserError("Invalid use of an identifier", current());
 		}
 		if (consume(token_kind::kw_return)) {
 			auto item = std::make_unique<return_stmt>();
@@ -129,8 +138,27 @@ class Parser {
 			expect(token_kind::semi, "';' Expected");
 			return item;
 		}
-
 		throw ParserError("Invalid Block Item",current());
+	}
+
+	std::unique_ptr<local_decl_node> parse_local_decl() 
+	{
+		auto item = std::make_unique<local_decl_node>();
+		if (check(token_kind::kw_const) || check(token_kind::kw_mut)) {
+			item->t_mutability = check(token_kind::kw_const) ? false : true;
+			advance();
+		}
+		item->ident = expect(token_kind::ident, "Identifier Expected");
+		expect(token_kind::ascr, "'::' Expected in Module Declations");
+
+		const token& type_token = parse_type();
+		item->type = parse_type_type(type_token.kind);
+
+		if (consume(token_kind::op_assign)) {
+			item->t_exp = parse_expr();
+		}
+		expect(token_kind::semi, "';' Expected");
+		return item;
 	}
 	std::unique_ptr<module_assignment> parse_assignment() {
 		auto item = std::make_unique<module_assignment>();
@@ -163,9 +191,11 @@ class Parser {
 			item->value = current();
 			item->type = parse_type_type(current().kind);
 			advance();
+			return item;
 		}
-		return item;
+		throw ParserError("Invalid Expression",current());
 	}
+
 	bool check_type() {
 		return
 			check(token_kind::lit_int) ||
@@ -191,6 +221,7 @@ class Parser {
 			throw ParserError("Valid Type Expected", current());
 		}
 	}
+	
 	Type parse_type_type(const token_kind& t) {
 		switch (t) {
 		case token_kind::kw_int : 

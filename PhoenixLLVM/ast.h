@@ -2,6 +2,7 @@
 
 #include <optional>
 #include<vector>
+#include<memory>
 #include "lexer.h"
 
 struct node;
@@ -14,6 +15,19 @@ struct block_item;
 struct stmt;
 struct return_stmt;
 
+struct node {
+	virtual ~node() {};
+};
+struct module : node {
+	virtual ~module() {};
+};
+struct block_item : node {
+	virtual ~block_item() {};
+};
+struct stmt : block_item {
+	virtual ~stmt() {};
+};
+
 enum Type {
 
 	Int,
@@ -25,7 +39,76 @@ enum Type {
 	Void,
 };
 
-std::string getTypeString(Type type) {
+enum class ExprKind {
+	Literal,
+	Name,
+	Unary,
+	Binary,
+	Call
+};
+
+struct expr : node {
+	ExprKind kind;
+	Type type = Type::Undefined;
+
+	explicit expr(ExprKind kind) : kind(kind) {}
+};
+
+struct literal_expr : expr {
+	token value;
+
+	literal_expr(token value)
+		: expr(ExprKind::Literal), value(value) {
+	}
+};
+
+struct name_expr : expr {
+	token ident;
+
+	name_expr(token ident)
+		: expr(ExprKind::Name), ident(ident) {
+	}
+};
+
+struct unary_expr : expr {
+	token op;
+	std::unique_ptr<expr> operand;
+
+	unary_expr(token op, std::unique_ptr<expr> operand)
+		: expr(ExprKind::Unary),
+		op(op),
+		operand(std::move(operand)) {
+	}
+};
+
+struct binary_expr : expr {
+	std::unique_ptr<expr> left;
+	token op;
+	std::unique_ptr<expr> right;
+
+	binary_expr(
+		std::unique_ptr<expr> left,
+		token op,
+		std::unique_ptr<expr> right
+	)
+		: expr(ExprKind::Binary),
+		left(std::move(left)),
+		op(op),
+		right(std::move(right)) {
+	}
+};
+
+struct call_expr : expr {
+	token ident;
+	std::vector<std::unique_ptr<expr>> args;
+
+	call_expr(token ident)
+		: expr(ExprKind::Call), ident(ident) {
+	}
+};
+
+
+inline std::string getTypeString(Type type) {
 	switch (type) {
 		case Type::Void :
 			return "void";
@@ -44,18 +127,6 @@ std::string getTypeString(Type type) {
 	}
 }
 
-struct node {
-	virtual ~node() {};
-};
-struct module : node {
-	virtual ~module() {};
-};
-struct block_item : node {
-	virtual ~block_item() {};
-};
-struct stmt : block_item {
-	virtual ~stmt() {};
-};
 
 struct program {
 	std::vector<std::unique_ptr<module>> n_modules;
@@ -65,6 +136,13 @@ struct module_decl_node : module {
 	bool t_mutability;
 	token t_ident;
 	Type t_type;
+	std::unique_ptr<expr> t_exp;
+};
+
+struct local_decl_node : block_item {
+	bool t_mutability;
+	token ident;
+	Type type;
 	std::unique_ptr<expr> t_exp;
 };
 
@@ -94,9 +172,4 @@ struct return_stmt : stmt {
 
 struct block_node {
 	std::vector<std::unique_ptr<block_item>> items;
-};
-
-struct expr : node {
-	token value;
-	Type type;
 };
