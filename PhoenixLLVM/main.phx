@@ -1,10 +1,5 @@
 forge main() :: int{
 
-    print(10);
-    print(10 + 20);
-    //print(10 + 5 * 2);
-    //print(calculate(10, 20));
-    //print(calculate(10 + 5, 20));
-    //print((10 + 5) * 2);
+    print (true && false);
     return 0;
 }

@@ -9,7 +9,6 @@
 #include "semantic.h"
 #include "irbuilder.h"
 
-
 int main(int argc, char* argv[])
 {
 
@@ -95,10 +94,13 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    llvm:
+
 
     std::stringstream buffer;
     buffer << file.rdbuf();
     const std::string& contents = buffer.str();
+
 
     std::unique_ptr<program> p;
     try {

@@ -288,50 +288,54 @@ private:
                 throw CheckerError("Unsupported unary operator", unary.op);
             }
             case ExprKind::Binary:
-        {
+            {
             auto& binary = static_cast<binary_expr&>(e);
 
             Type left = check_expr(*binary.left);
             Type right = check_expr(*binary.right);
 
             if (left != right)
-                throw CheckerError(
-                    "Binary operands must have matching types",
-                    binary.op
-                );
+                throw CheckerError("Binary operands must have matching types",binary.op);
 
             switch (binary.op.kind)
             {
-            case token_kind::op_plus:
-            case token_kind::op_minus:
-            case token_kind::op_multiply:
-            case token_kind::op_divide:
-            case token_kind::op_modulo:
+                case token_kind::op_plus:
+                case token_kind::op_minus:
+                case token_kind::op_multiply:
+                case token_kind::op_divide:
+                case token_kind::op_modulo:
 
-                if (left != Type::Int && left != Type::Float)
-                    throw CheckerError("Arithmetic requires numeric operands",binary.op);
+                    if (left != Type::Int && left != Type::Float)
+                        throw CheckerError("Arithmetic requires numeric operands",binary.op);
 
-                return e.type = left;
+                    return e.type = left;
 
-            case token_kind::op_equal:
-            case token_kind::op_not_equal:
-            case token_kind::op_less:
-            case token_kind::op_greater:
-            case token_kind::op_less_equal:
-            case token_kind::op_greater_equal:
+                case token_kind::op_equal:
+                case token_kind::op_not_equal:
+                case token_kind::op_less:
+                case token_kind::op_greater:
+                case token_kind::op_less_equal:
+                case token_kind::op_greater_equal:
+                    return e.type = Type::Bool;
 
-                return e.type = Type::Bool;
+                case token_kind::op_or:
+                case token_kind::op_and:
+                    if (left != Type::Bool || right != Type::Bool)
+                        throw std::runtime_error(
+                            "Logical operators require boolean operands."
+                        );
 
-            default:
-                throw CheckerError(
-                    "Unsupported binary operator",
-                    binary.op
-                );
+                    e.type = Type::Bool;
+                    return Type::Bool;
+                default:
+                    throw CheckerError("Unsupported binary operator",binary.op);
             }
-        }
+            }
         }
         return Type::Undefined;
     }
+
+
     void check_local_decl(local_decl_node& item)
     {
         const std::string& name = item.ident.value;

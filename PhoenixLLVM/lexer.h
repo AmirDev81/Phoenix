@@ -214,7 +214,7 @@ private:
 		if (match('!')) { return make_token( match(':') ? token_kind::op_not_equal : token_kind::op_not); }
 		if (match('<')) { return make_token( match('=') ? token_kind::op_less_equal : token_kind::op_less); }
 		if (match('>')) { return make_token( match('=') ? token_kind::op_greater_equal : token_kind::op_greater); }
-		if (match('&')) { if (match('&')) return make_token(token_kind::op_or);}
+		if (match('&')) { if (match('&')) return make_token(token_kind::op_and);}
 		if (match('|')) { if (match('|')) return make_token(token_kind::op_or);}
 		if (match(',')) { return make_token(token_kind::comma);}
 

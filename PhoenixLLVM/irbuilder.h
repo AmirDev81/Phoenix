@@ -21,6 +21,7 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/IR/GlobalVariable.h>
+#include <llvm/IR/BasicBlock.h>
 
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Support/TargetSelect.h>
@@ -713,6 +714,12 @@ public:
         {
             const auto& binary = static_cast<const binary_expr&>(e);
 
+            if (binary.op.kind == token_kind::op_and ||
+                binary.op.kind == token_kind::op_or)
+            {
+                return generate_logical_expression(binary);
+            }
+
             llvm::Value* left = get_expression(*binary.left);
             llvm::Value* right = get_expression(*binary.right);
 
@@ -788,7 +795,6 @@ public:
                 return is_char
                     ? _builder.CreateICmpUGE(left, right, "cge")
                     : _builder.CreateICmpSGE(left, right, "ige");
-
             default:
                 throw std::runtime_error("Unsupported binary operator");
             }
@@ -798,6 +804,53 @@ public:
         throw std::runtime_error("Unknown expression kind");
     }
 
+    llvm::Value* generate_logical_expression(const binary_expr& binary)
+    {
+        llvm::Value* left = get_expression(*binary.left);
+
+        llvm::Function* function = _builder.GetInsertBlock()->getParent();
+
+        llvm::BasicBlock* left_block = _builder.GetInsertBlock();
+
+        llvm::BasicBlock* right_block = llvm::BasicBlock::Create(_context, "logic.right", function);
+
+        llvm::BasicBlock* merge_block = llvm::BasicBlock::Create(_context, "logic.end", function);
+
+        bool is_and = binary.op.kind == token_kind::op_and;
+
+
+        _builder.CreateCondBr(left, is_and ? right_block : merge_block, is_and ? merge_block : right_block);
+
+        _builder.SetInsertPoint(right_block);
+
+        llvm::Value* right = get_expression(*binary.right);
+
+        llvm::BasicBlock* actual_right_block = _builder.GetInsertBlock();
+
+        _builder.CreateBr(merge_block);
+
+        _builder.SetInsertPoint(merge_block);
+
+        llvm::PHINode* phi = llvm::PHINode::Create(
+            llvm::Type::getInt1Ty(_context),
+            2,
+            "logic.result",
+            merge_block
+        );
+
+        llvm::Value* value = llvm::ConstantInt::getTrue(_context);
+
+        phi->addIncoming(
+            llvm::ConstantInt::get(
+                llvm::Type::getInt1Ty(_context),
+                is_and ? 0 : 1),
+            left_block
+        );
+
+        phi->addIncoming(right, actual_right_block);
+
+        return phi;
+    }
     VariableSymbolIR& find_variable(const std::string& name)
     {
         auto local = local_variables.find(name);
