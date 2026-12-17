@@ -1,21 +1,10 @@
-/*
-This is
-Phoenix Programming
+forge main() :: int{
 
-*/
-mut X :: float = 3.14;
-mut h :: string = "hello";
-mut b :: bool = h;
-
-fio main() :: int{
-    printLine("fuck\nYOU");
-    printLine(b);
-    printLine(true);
-    X = 2.0;
-    printLine(X);
-    
+    print(10);
+    print(10 + 20);
+    //print(10 + 5 * 2);
+    //print(calculate(10, 20));
+    //print(calculate(10 + 5, 20));
+    //print((10 + 5) * 2);
     return 0;
 }
-
-
-

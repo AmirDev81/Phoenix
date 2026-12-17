@@ -20,6 +20,7 @@
 #include <llvm/IR/Verifier.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/LegacyPassManager.h>
+#include <llvm/IR/GlobalVariable.h>
 
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Support/TargetSelect.h>
@@ -189,7 +190,7 @@ struct VariableSymbolIR {
     std::string name;
     bool _mutable;
     Type type;
-    expr exp_value;
+    llvm::Value* storage = nullptr;
 };
 
 
@@ -200,14 +201,16 @@ struct VariableSymbolIR {
 class CodeGenerator
 {
 private:
-    std::unordered_map<std::string, VariableSymbolIR> variables;
+    std::unordered_map<std::string, VariableSymbolIR> global_variables;
+    std::vector<const module_decl_node*> _global_initializers;
+    std::unordered_map<std::string, VariableSymbolIR> local_variables;
+    std::unordered_map<std::string, llvm::Function*> _functions;
     llvm::LLVMContext _context;
     llvm::Module _module;
     llvm::IRBuilder<> _builder;
     checker checker_instance;
     llvm::FunctionCallee _printf;
     llvm::Value* _formatString = nullptr;
-    std::unordered_map<std::string, llvm::Function*> _functions;
 public:
 
     CodeGenerator()
@@ -219,24 +222,49 @@ public:
         llvm::InitializeNativeTargetAsmPrinter();
     }
 
+    void initialize_globals()
+    {
+        for (const module_decl_node* declaration : _global_initializers)
+        {
+            if (!declaration->t_exp)
+                continue;
 
+            auto& symbol =
+                global_variables.at(declaration->t_ident.value);
+
+            llvm::Value* value = get_expression(*declaration->t_exp);
+
+            _builder.CreateStore(value, symbol.storage);
+        }
+    }
     void generate(const program& program, const std::filesystem::path& outputPath)
     {
+        // Declare all functions first.
         for (const auto& item : program.n_modules)
         {
             if (auto* fio = dynamic_cast<const fio_decl*>(item.get()))
                 declare_fio(*fio);
-            if (auto* m = dynamic_cast<const module_decl_node*>(item.get()))
-                visit_module_dec(*m);
         }
+
+        // Create all global storage.
+        for (const auto& item : program.n_modules)
+        {
+            if (auto* global =
+                dynamic_cast<const module_decl_node*>(item.get()))
+            {
+                visit_module_dec(*global);
+                _global_initializers.push_back(global);
+            }
+        }
+
+        // Generate function bodies.
         for (const auto& item : program.n_modules)
         {
             if (auto* fio = dynamic_cast<const fio_decl*>(item.get()))
                 define_fio(*fio);
         }
 
-        //_module.print(llvm::outs(), nullptr);
-        if(!linking_excuting(outputPath))
+        if (!linking_excuting(outputPath))
             return;
     }
     bool linking_excuting(const std::filesystem::path& outputPath)
@@ -362,13 +390,22 @@ public:
     }
     void define_fio(const fio_decl& fio)
     {
+        local_variables.clear();
+
         llvm::Function* function = _functions.at(fio.ident.value);
-        llvm::BasicBlock* entry = llvm::BasicBlock::Create( _context,"entry",function);
+
+        llvm::BasicBlock* entry =
+            llvm::BasicBlock::Create(_context, "entry", function);
+
         _builder.SetInsertPoint(entry);
+
+        if (fio.ident.value == "main")
+            initialize_globals();
+
         auto returned = visit_block(*fio.block);
-        if (fio.ret == Type::Void && !returned) {
+
+        if (fio.ret == Type::Void && !returned)
             _builder.CreateRetVoid();
-        }
     }
     void visit_fio_call(const fio_call& call)
     {
@@ -382,93 +419,150 @@ public:
     // ========================================================
     // AST VISITORS
     // ========================================================
-    bool visit_block(const block_node& item) {
-        bool Return = false;
-        for (const auto& b : item.items) {
-            if (Return) {
-                return Return;
+    bool visit_block(const block_node& item)
+    {
+        bool returned = false;
+
+        for (const auto& b : item.items)
+        {
+            if (returned)
+                break;
+
+            if (auto* declaration =
+                dynamic_cast<const local_decl_node*>(b.get()))
+            {
+                visit_local_decl(*declaration);
             }
-            if (auto p = dynamic_cast<const print_call*>(&(*b))) {
+            else if (auto* p =
+                dynamic_cast<const print_call*>(b.get()))
+            {
                 visit_print(*p);
             }
-            if (auto c = dynamic_cast<const fio_call*>(&(*b))) {
+            else if (auto* c =
+                dynamic_cast<const fio_call*>(b.get()))
+            {
                 visit_fio_call(*c);
             }
-            if (auto r = dynamic_cast<const return_stmt*>(&(*b))) {
+            else if (auto* r =
+                dynamic_cast<const return_stmt*>(b.get()))
+            {
                 visit_return(*r);
-                Return = true;
+                returned = true;
             }
-            if (auto r = dynamic_cast<const module_assignment*>(&(*b))) {
-                visit_assignment(*r);
+            else if (auto* a =
+                dynamic_cast<const module_assignment*>(b.get()))
+            {
+                visit_assignment(*a);
             }
         }
-        return Return;
+
+        return returned;
     }
-    void visit_return(const return_stmt& item) {
-        if (item.exp == nullptr) {
+    void visit_return(const return_stmt& item)
+    {
+        if (!item.exp)
+        {
             _builder.CreateRetVoid();
             return;
         }
-        auto exp = *item.exp.get();
-        if (item.exp.get()->value.kind == token_kind::ident) {
-            exp = variables[item.exp->value.value].exp_value;
-        }
-        if (!_builder.GetInsertBlock()->getTerminator()) {
-            _builder.CreateRet(get_expression(exp));
-        }
+
+        llvm::Value* value = get_expression(*item.exp);
+
+        if (!_builder.GetInsertBlock()->getTerminator())
+            _builder.CreateRet(value);
     }
     void visit_print(const print_call& statement)
     {
-        llvm::FunctionType* printfType = llvm::FunctionType::get(_builder.getInt32Ty(),_builder.getInt8Ty()->getPointerTo(),true);
-        _printf = _module.getOrInsertFunction("printf",printfType);
-
         if (!statement.t_exp)
             return;
 
+        llvm::FunctionType* printf_type =
+            llvm::FunctionType::get(
+                _builder.getInt32Ty(),
+                _builder.getInt8Ty()->getPointerTo(),
+                true
+            );
 
-        llvm::Value* value;
-        expr e;
-        if (statement.t_exp->type == Type::Undefined) {
-            statement.t_exp->type = variables[statement.t_exp->value.value].type;
-            e = variables[statement.t_exp->value.value].exp_value;
-        }
-        else {
-            e = *statement.t_exp.get();
-        }
-        value = get_expression(e);
+        _printf = _module.getOrInsertFunction("printf", printf_type);
 
-        if (statement.t_exp->type == Type::Float)
+        Type type = statement.t_exp->type;
+
+        llvm::Value* value = get_expression(*statement.t_exp);
+
+        if (type == Type::Float)
         {
-            value = _builder.CreateFPExt(value,llvm::Type::getDoubleTy(_context));
+            value = _builder.CreateFPExt(
+                value,
+                llvm::Type::getDoubleTy(_context)
+            );
         }
 
-        if (statement.t_exp->type == Type::Bool) {
-            value = _builder.CreateSelect(value, _builder.CreateGlobalStringPtr("True"), _builder.CreateGlobalStringPtr("False"));
+        if (type == Type::Bool)
+        {
+            value = _builder.CreateSelect(
+                value,
+                _builder.CreateGlobalStringPtr("True"),
+                _builder.CreateGlobalStringPtr("False")
+            );
         }
-        
-        
-        
-        llvm::Value* _formatString = get_format_string(statement.t_exp->type,statement.newLine);
 
-        assert(_formatString != nullptr);
-        assert(_printf.getCallee() != nullptr);
-        _builder.CreateCall(_printf,{ _formatString, value });
+        llvm::Value* format =
+            get_format_string(type, statement.newLine);
+
+        _builder.CreateCall(_printf, { format, value });
     }
-    void visit_module_dec(const module_decl_node& item) {
-        auto exp = std::make_unique<expr>();
-        if (item.t_exp != nullptr) {
-            exp->value = item.t_exp->value;
-            exp->type = item.t_exp->type;
-        }
-        else {
-            //assign defualt value based on type
-            //get defulat values function later
-            exp->value.value = get_defualt_uninitialized(item.t_type);;
-        }
-        variables.insert(std::make_pair(item.t_ident.value, VariableSymbolIR{ item.t_ident.value,item.t_mutability,item.t_type,*exp }));
+    void visit_module_dec(const module_decl_node& item)
+    {
+        llvm::Type* type = get_type(item.t_type);
+
+        llvm::Constant* initial_value = llvm::Constant::getNullValue(type);
+
+        auto* global = new llvm::GlobalVariable(_module,type,false
+            ,llvm::GlobalValue::ExternalLinkage
+            ,initial_value
+            ,item.t_ident.value
+        );
+
+        global_variables.emplace(
+            item.t_ident.value,
+            VariableSymbolIR{
+                item.t_ident.value,
+                item.t_mutability,
+                item.t_type,
+                global
+            }
+        );
     }
-    void visit_assignment(const module_assignment& item) {
-        variables[item.t_ident.value].exp_value.value.value = item.t_exp->value.value;
+    void visit_local_decl(const local_decl_node& item)
+    {
+        llvm::AllocaInst* storage =
+            _builder.CreateAlloca(
+                get_type(item.type),
+                nullptr,
+                item.ident.value
+            );
+
+        llvm::Value* initial_value = item.t_exp
+            ? get_expression(*item.t_exp)
+            : llvm::Constant::getNullValue(get_type(item.type));
+
+        _builder.CreateStore(initial_value, storage);
+
+        local_variables.emplace(
+            item.ident.value,
+            VariableSymbolIR{
+                item.ident.value,
+                item.t_mutability,
+                item.type,
+                storage
+            }
+        );
+    }
+    void visit_assignment(const module_assignment& item)
+    {
+        auto& symbol = find_variable(item.t_ident.value);
+        llvm::Value* value = get_expression(*item.t_exp);
+        _builder.CreateStore(value, symbol.storage);
     }
     std::string get_defualt_uninitialized(Type t) {
 
@@ -524,27 +618,198 @@ public:
         }
     }
 
+    llvm::Value* get_expression(const expr& e)
+    {
+        switch (e.kind)
+        {
+        case ExprKind::Literal:
+        {
+            const auto& literal = static_cast<const literal_expr&>(e);
+            const token& value = literal.value;
 
-    llvm::Value* get_expression(const expr& e) {
-        switch (e.type) {
-        case Int: {
-            auto a = e.value.kind == token_kind::lit_int ? e.value.value : variables[e.value.value].exp_value.value.value;
-            return _builder.getInt32(std::stoi(a));
+            switch (e.type)
+            {
+            case Type::Int:
+                return _builder.getInt32(std::stoi(value.value));
+
+            case Type::Float:
+                return llvm::ConstantFP::get(
+                    get_type(Type::Float),
+                    std::stof(value.value)
+                );
+
+            case Type::Char:
+            {
+                // Assumes the lexer has already decoded character escapes.
+                if (value.value.empty())
+                    throw std::runtime_error("Empty character literal");
+
+                return _builder.getInt8(
+                    static_cast<unsigned char>(value.value[0])
+                );
+            }
+
+            case Type::Bool:
+                return _builder.getInt1(
+                    value.kind == token_kind::kw_true
+                );
+
+            case Type::String:
+                return _builder.CreateGlobalStringPtr(value.value);
+
+            default:
+                throw std::runtime_error("Invalid literal type");
+            }
         }
-        case Float: {
-            auto aa = e.value.kind == token_kind::lit_float ? e.value.value : variables[e.value.value].exp_value.value.value;
-            return llvm::ConstantFP::get(llvm::Type::getFloatTy(_context), std::stof(aa));
+
+        case ExprKind::Name:
+        {
+            const auto& name = static_cast<const name_expr&>(e);
+
+            auto& symbol = find_variable(name.ident.value);
+
+            return _builder.CreateLoad(
+                get_type(symbol.type),
+                symbol.storage,
+                name.ident.value + "_value"
+            );
         }
-        case Char: {
-            char c = e.value.kind == token_kind::lit_char ? e.value.value[0] : variables[e.value.value].exp_value.value.value[0];
-            return _builder.getInt8(static_cast<unsigned char>(c));
+
+        case ExprKind::Call:
+        {
+            const auto& call = static_cast<const call_expr&>(e);
+
+            if (!call.ref)
+                throw std::runtime_error(
+                    "Function call was not resolved by semantic analysis"
+                );
+
+            llvm::Function* function =
+                _functions.at(call.ref->ident.value);
+
+            // Phoenix functions currently have no parameters.
+            return _builder.CreateCall(function, {});
         }
-        case Bool: {
-            bool b = e.value.kind == token_kind::kw_true || variables[e.value.value].exp_value.value.value == "true" ? true : false;
-            return _builder.getInt1(b);;
+
+        case ExprKind::Unary:
+        {
+            const auto& unary = static_cast<const unary_expr&>(e);
+
+            llvm::Value* operand = get_expression(*unary.operand);
+
+            if (unary.op.kind == token_kind::op_minus)
+            {
+                if (e.type == Type::Int)
+                    return _builder.CreateNeg(operand, "neg");
+
+                if (e.type == Type::Float)
+                    return _builder.CreateFNeg(operand, "fneg");
+            }
+
+            throw std::runtime_error("Unsupported unary expression");
         }
-        case String:
-            return _builder.CreateGlobalStringPtr(e.value.value);
+
+        case ExprKind::Binary:
+        {
+            const auto& binary = static_cast<const binary_expr&>(e);
+
+            llvm::Value* left = get_expression(*binary.left);
+            llvm::Value* right = get_expression(*binary.right);
+
+            bool is_float = binary.left->type == Type::Float;
+            bool is_char = binary.left->type == Type::Char;
+
+            switch (binary.op.kind)
+            {
+                // Arithmetic
+            case token_kind::op_plus:
+                return is_float
+                    ? _builder.CreateFAdd(left, right, "fadd")
+                    : _builder.CreateAdd(left, right, "add");
+
+            case token_kind::op_minus:
+                return is_float
+                    ? _builder.CreateFSub(left, right, "fsub")
+                    : _builder.CreateSub(left, right, "sub");
+
+            case token_kind::op_multiply:
+                return is_float
+                    ? _builder.CreateFMul(left, right, "fmul")
+                    : _builder.CreateMul(left, right, "mul");
+
+            case token_kind::op_divide:
+                return is_float
+                    ? _builder.CreateFDiv(left, right, "fdiv")
+                    : _builder.CreateSDiv(left, right, "div");
+
+            case token_kind::op_modulo:
+                return _builder.CreateSRem(left, right, "mod");
+
+                // Equality
+            case token_kind::op_equal:
+                return is_float
+                    ? _builder.CreateFCmpOEQ(left, right, "feq")
+                    : _builder.CreateICmpEQ(left, right, "eq");
+
+            case token_kind::op_not_equal:
+                return is_float
+                    ? _builder.CreateFCmpONE(left, right, "fne")
+                    : _builder.CreateICmpNE(left, right, "ne");
+
+                // Ordering
+            case token_kind::op_less:
+                if (is_float)
+                    return _builder.CreateFCmpOLT(left, right, "flt");
+
+                return is_char
+                    ? _builder.CreateICmpULT(left, right, "clt")
+                    : _builder.CreateICmpSLT(left, right, "ilt");
+
+            case token_kind::op_greater:
+                if (is_float)
+                    return _builder.CreateFCmpOGT(left, right, "fgt");
+
+                return is_char
+                    ? _builder.CreateICmpUGT(left, right, "cgt")
+                    : _builder.CreateICmpSGT(left, right, "igt");
+
+            case token_kind::op_less_equal:
+                if (is_float)
+                    return _builder.CreateFCmpOLE(left, right, "fle");
+
+                return is_char
+                    ? _builder.CreateICmpULE(left, right, "cle")
+                    : _builder.CreateICmpSLE(left, right, "ile");
+
+            case token_kind::op_greater_equal:
+                if (is_float)
+                    return _builder.CreateFCmpOGE(left, right, "fge");
+
+                return is_char
+                    ? _builder.CreateICmpUGE(left, right, "cge")
+                    : _builder.CreateICmpSGE(left, right, "ige");
+
+            default:
+                throw std::runtime_error("Unsupported binary operator");
+            }
         }
+        }
+
+        throw std::runtime_error("Unknown expression kind");
+    }
+
+    VariableSymbolIR& find_variable(const std::string& name)
+    {
+        auto local = local_variables.find(name);
+
+        if (local != local_variables.end())
+            return local->second;
+
+        auto global = global_variables.find(name);
+
+        if (global != global_variables.end())
+            return global->second;
+
+        throw std::runtime_error("Unknown variable: " + name);
     }
 };

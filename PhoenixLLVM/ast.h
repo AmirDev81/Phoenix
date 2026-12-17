@@ -14,6 +14,7 @@ struct block_node;
 struct block_item;
 struct stmt;
 struct return_stmt;
+struct fio_decl;
 
 struct node {
 	virtual ~node() {};
@@ -29,14 +30,13 @@ struct stmt : block_item {
 };
 
 enum Type {
-
+	Void,
 	Int,
 	Bool,
 	Char,
 	String,
 	Float,
 	Undefined,
-	Void,
 };
 
 enum class ExprKind {
@@ -50,13 +50,13 @@ enum class ExprKind {
 struct expr : node {
 	ExprKind kind;
 	Type type = Type::Undefined;
-
+	expr(){}
 	explicit expr(ExprKind kind) : kind(kind) {}
 };
 
 struct literal_expr : expr {
 	token value;
-
+	literal_expr() {}
 	literal_expr(token value)
 		: expr(ExprKind::Literal), value(value) {
 	}
@@ -64,6 +64,7 @@ struct literal_expr : expr {
 
 struct name_expr : expr {
 	token ident;
+	name_expr() {}
 
 	name_expr(token ident)
 		: expr(ExprKind::Name), ident(ident) {
@@ -74,6 +75,8 @@ struct unary_expr : expr {
 	token op;
 	std::unique_ptr<expr> operand;
 
+
+	unary_expr() {}
 	unary_expr(token op, std::unique_ptr<expr> operand)
 		: expr(ExprKind::Unary),
 		op(op),
@@ -86,6 +89,7 @@ struct binary_expr : expr {
 	token op;
 	std::unique_ptr<expr> right;
 
+	binary_expr() {}
 	binary_expr(
 		std::unique_ptr<expr> left,
 		token op,
@@ -101,7 +105,9 @@ struct binary_expr : expr {
 struct call_expr : expr {
 	token ident;
 	std::vector<std::unique_ptr<expr>> args;
+	const fio_decl* ref = nullptr;
 
+	call_expr() {}
 	call_expr(token ident)
 		: expr(ExprKind::Call), ident(ident) {
 	}
@@ -126,7 +132,6 @@ inline std::string getTypeString(Type type) {
 			return "undefined Type";
 	}
 }
-
 
 struct program {
 	std::vector<std::unique_ptr<module>> n_modules;

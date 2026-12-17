@@ -9,7 +9,7 @@ struct VariableSymbol {
     std::string name;
     bool _mutable;
     Type type;
-    expr exp_value;
+    bool is_initialized = false;
 };
 
 struct FunctionSymbol {
@@ -34,28 +34,60 @@ class checker {
 
 public:
 
-    std::unordered_map<std::string, VariableSymbol> variables;
+    std::unordered_map<std::string, VariableSymbol> global_variables;
+    std::unordered_map<std::string, VariableSymbol> local_variables;
     std::unordered_map<std::string, FunctionSymbol> functions;
     std::unordered_set<std::string> all_names;
+    void check(program& p)
+    {
+        global_variables.clear();
+        local_variables.clear();
+        functions.clear();
+        all_names.clear();
 
-    void check(const program& p) {
-        for (const auto& item : p.n_modules)
+        // Pass 1: register function declarations.
+        for (auto& item : p.n_modules)
         {
-            if (auto* fio = dynamic_cast<fio_decl*>(item.get()))
-                register_fio_decl(*fio);
+            if (auto* function = dynamic_cast<fio_decl*>(item.get()))
+                register_fio_decl(*function);
         }
 
-        auto mainSearch = functions.find("main");
-        if (mainSearch == functions.end()) throw CheckerError("No Main Function");
-        if (mainSearch->second.type != Type::Int) throw CheckerError("Main Function should have 'int' return type");
-
-        for (const auto& item : p.n_modules)
+        // Pass 2: register global variables.
+        for (auto& item : p.n_modules)
         {
-            if (auto* moduleDecl = dynamic_cast<module_decl_node*>(item.get()))
-                walk_module_decl(*moduleDecl);
+            if (auto* declaration =
+                dynamic_cast<module_decl_node*>(item.get()))
+            {
+                register_global(*declaration);
+            }
+        }
 
-            if (auto* fio = dynamic_cast<fio_decl*>(item.get()))
-                check_fio_body(*fio);
+        // Check main.
+        auto main_it = functions.find("main");
+
+        if (main_it == functions.end())
+            throw CheckerError("No Main Function");
+
+        if (main_it->second.type != Type::Int)
+            throw CheckerError(
+                "Main Function should have 'int' return type"
+            );
+
+        // Pass 3: check global initializers.
+        for (auto& item : p.n_modules)
+        {
+            if (auto* declaration =
+                dynamic_cast<module_decl_node*>(item.get()))
+            {
+                check_global_initializer(*declaration);
+            }
+        }
+
+        // Pass 4: check function bodies.
+        for (auto& item : p.n_modules)
+        {
+            if (auto* function = dynamic_cast<fio_decl*>(item.get()))
+                check_fio_body(*function);
         }
     }
 
@@ -73,157 +105,292 @@ private:
             }
             }).second)
         {
-            throw CheckerError(
-                "Cannot declare an identifier more than once",
-                item.ident
-            );
+            throw CheckerError("Cannot declare an identifier more than once",item.ident);
         }
     }
     void check_fio_body(fio_decl& item)
     {
+        local_variables.clear();
+
         bool hasReturn = false;
-        for (const auto& b : item.block->items)
+
+        for (auto& block_item : item.block->items)
         {
-            walk_block_item(*b);
+            if (auto* statement =
+                dynamic_cast<return_stmt*>(block_item.get()))
+            {
+                hasReturn = true;
 
-            if (auto* s = dynamic_cast<const return_stmt*>(b.get())) {
-                if (s->exp != nullptr) {
-                    Type returnedType = s->exp->type;
+                if (statement->exp)
+                {
+                    Type returned_type = check_expr(*statement->exp);
 
-                    if (s->exp->type == Type::Undefined) {
-                        check_for_declared_variable(s->exp->value);
-                        returnedType = variables[s->exp->value.value].type;
-                    }
-                    
-                    if (item.ret == Type::Void) {
-                        throw CheckerError("cant retrurn values function return type is void", s->exp->value);
-                    }
+                    if (item.ret == Type::Void)
+                        throw CheckerError("Void function cannot return a value");
 
-                    if (item.ret != returnedType) {
-                        throw CheckerError("reuturned value must match with function return type", s->exp->value);
-                    }
-                    hasReturn = true;
+                    if (returned_type != item.ret)
+                        throw CheckerError("Returned value must match function return type");
                 }
-                else {
-                    if (item.ret != Type::Void) {
-                        throw CheckerError(std::format("{} Must return a value", item.ident.value));
-                    }
+                else if (item.ret != Type::Void)
+                {
+                    throw CheckerError("Function must return a value",item.ident);
                 }
+                continue;
             }
+
+            walk_block_item(*block_item);
         }
 
-        if (!hasReturn && item.ret != Type::Void) {
-            throw CheckerError(std::format("{} Must return a value",item.ident.value));
-        }
-    }
-    void walk_module_item(const module& item) {
-        if (auto* a = dynamic_cast<const module_decl_node*>(&item)) {
-            walk_module_decl(*a);
-        }
-        if (auto* s = dynamic_cast<const fio_decl*>(&item)) {
-            walk_fio_decl(*s);
-        }
-    }
-    void walk_module_decl(const module_decl_node& item) {
-        all_dublicate_check(item.t_ident);
-        variables_dublicate_check(item);
-    }
-    void walk_fio_decl(const fio_decl& item) {
-        all_dublicate_check(item.ident);
-        functions_dublicate_check(item);
-    }
-    void variables_dublicate_check(const module_decl_node& item) {
-
-        if (variables.contains(item.t_ident.value))
-        {
-            throw CheckerError("Cannot declare an identifier more than once", item.t_ident);
-        }
-        else {
-            if (item.t_exp != nullptr) {
-                Type t = item.t_exp->type;
-
-                if (t == Type::Undefined) {
-                    check_for_declared_variable(item.t_exp->value);
-                    t = variables[item.t_exp->value.value].type;
-                }
-                
-                if (item.t_type != t){
-                    throw CheckerError(std::format("Cant assign {} to a {}", getTypeString(t), getTypeString(item.t_type)));
-                }
-            }
-            variables.insert(std::make_pair(item.t_ident.value, VariableSymbol{ item.t_ident.value,item.t_mutability,item.t_type}));
-        }
-    }
-    void functions_dublicate_check(const fio_decl& item)
-    {
-        if (!functions.insert(std::make_pair(item.ident.value, FunctionSymbol { item.ident.value,item.ret,&item})).second)
-        {
-            throw CheckerError("Cannot declare an identifier more than once", item.ident);
-        }
-
-        for (const auto& b : item.block->items) {
-            walk_block_item(*b);
-        }
+        if (item.ret != Type::Void && !hasReturn)
+            throw CheckerError(
+                "Function must return a value",
+                item.ident
+            );
     }
     void walk_fio_call(const fio_call& item)
     {
         auto search = functions.find(item.ident.value);
-
         if (search == functions.end()) {
             throw CheckerError("Undefined Function", item.ident);
         }
-
         const_cast<fio_call&>(item).ref = search->second.declaration;
     }
-    void walk_block_item(block_item& item) {
-
-        if (auto* s = dynamic_cast<const print_call*>(&item)) {
-            check_for_declared_variable(s->t_exp->value);
-        }
-        if (auto* s = dynamic_cast<const module_assignment*>(&item)) {
-            check_for_declared_variable(s->t_exp->value);
-            walk_module_assignment(*s);
-        }
-        if (auto* s = dynamic_cast<const fio_call*>(&item)) {
-            walk_fio_call(*s);
+    void walk_block_item(block_item& item)
+    {
+        if (auto* declaration = dynamic_cast<local_decl_node*>(&item))
+        {
+            check_local_decl(*declaration);
+            return;
         }
 
+        if (auto* print = dynamic_cast<print_call*>(&item))
+        {
+            if (print->t_exp)
+                check_expr(*print->t_exp);
 
+            return;
+        }
+
+        if (auto* assignment = dynamic_cast<module_assignment*>(&item))
+        {
+            walk_module_assignment(*assignment);
+            return;
+        }
+
+        if (auto* call = dynamic_cast<fio_call*>(&item))
+        {
+            walk_fio_call(*call);
+            return;
+        }
+
+        if (auto* statement = dynamic_cast<return_stmt*>(&item))
+        {
+            if (statement->exp)
+                check_expr(*statement->exp);
+
+            return;
+        }
+
+        throw std::runtime_error("Unknown block item");
     }
-
-    void check_for_declared_variable(const token& item) {
-        if (item.kind == token_kind::ident) {
-            if (!variables.contains(item.value)) {
-                throw CheckerError("Undefined Identifier", item);
-            }
-        }
-    }
-
     void all_dublicate_check(const token& t) {
 
         if (!all_names.insert(t.value).second) {
-            throw CheckerError(
-                "Cannot declare an identifier more than once", t
-            );
+            throw CheckerError("Cannot declare an identifier more than once", t);
         }
     }
-    void walk_module_assignment(const module_assignment& item) {
-        if (!variables.contains(item.t_ident.value)){
-            throw CheckerError("Cant assign a variable without declaring it first", item.t_ident);
-        }
-        else if(!variables[item.t_ident.value]._mutable) {
-            throw CheckerError("Cant modify an immutable variable[use 'mut' keyword]", item.t_ident);
-        }
-        
-        Type t = item.t_exp->type;
+    void walk_module_assignment(const module_assignment& item)
+    {
+        const VariableSymbol& symbol = find_variable(item.t_ident);
+        if (!symbol._mutable)
+            throw CheckerError(
+                "Cannot assign to an immutable variable",
+                item.t_ident
+            );
 
-        if (t == Type::Undefined) {
-            check_for_declared_variable(item.t_exp->value);
-            t = variables[item.t_exp->value.value].type;
+        Type assigned_type = check_expr(*item.t_exp);
+
+        if (assigned_type != symbol.type)
+            throw CheckerError(
+                "Assigned value must match variable type",
+                item.t_ident
+            );
+    }
+    const VariableSymbol& find_variable(const token& name) const
+    {
+        auto local = local_variables.find(name.value);
+
+        if (local != local_variables.end())
+            return local->second;
+
+        auto global = global_variables.find(name.value);
+
+        if (global != global_variables.end())
+            return global->second;
+
+        throw CheckerError("Variable is not declared", name);
+    }
+    Type check_expr(expr& e)
+    {
+        switch (e.kind)
+        {
+            case ExprKind::Literal:
+        {
+            auto& literal = static_cast<literal_expr&>(e);
+            switch (literal.value.kind)
+            {
+            case token_kind::lit_int:
+            case token_kind::lit_float:
+            case token_kind::lit_char:
+            case token_kind::lit_string:
+            case token_kind::kw_true:
+            case token_kind::kw_false:
+                return literal.type;
+            default:
+                throw CheckerError("Invalid literal",literal.value);
+            }
         }
-        
-        if (variables[item.t_ident.value].type != t) {
-            throw CheckerError(std::format("Cant assign {} to a {}",getTypeString(item.t_exp.get()->type), getTypeString(variables[item.t_ident.value].type)));
+            case ExprKind::Name:
+        {
+                auto& name = static_cast<name_expr&>(e);
+                const auto& symbol = find_variable(name.ident);
+                return e.type = symbol.type;
         }
+            case ExprKind::Call:
+        {
+            auto& call = static_cast<call_expr&>(e);
+            auto it = functions.find(call.ident.value);
+
+            if (it == functions.end())
+                throw CheckerError("Undefined Function",call.ident);
+
+            call.ref = it->second.declaration;
+
+            if (!call.args.empty()) {
+                throw CheckerError("Function arguments are not supported yet",call.ident);
+
+            }
+            return e.type = it->second.type;
+        }
+            case ExprKind::Unary:
+            {
+                auto& unary = static_cast<unary_expr&>(e);
+                Type operandType = check_expr(*unary.operand);
+                if (unary.op.kind == token_kind::op_minus)
+                {
+                    if (operandType != Type::Int && operandType != Type::Float)
+                    {
+                        throw CheckerError("Unary minus requires a numeric operand", unary.op);
+                    }
+                    return e.type = operandType;
+                }
+
+                throw CheckerError("Unsupported unary operator", unary.op);
+            }
+            case ExprKind::Binary:
+        {
+            auto& binary = static_cast<binary_expr&>(e);
+
+            Type left = check_expr(*binary.left);
+            Type right = check_expr(*binary.right);
+
+            if (left != right)
+                throw CheckerError(
+                    "Binary operands must have matching types",
+                    binary.op
+                );
+
+            switch (binary.op.kind)
+            {
+            case token_kind::op_plus:
+            case token_kind::op_minus:
+            case token_kind::op_multiply:
+            case token_kind::op_divide:
+            case token_kind::op_modulo:
+
+                if (left != Type::Int && left != Type::Float)
+                    throw CheckerError("Arithmetic requires numeric operands",binary.op);
+
+                return e.type = left;
+
+            case token_kind::op_equal:
+            case token_kind::op_not_equal:
+            case token_kind::op_less:
+            case token_kind::op_greater:
+            case token_kind::op_less_equal:
+            case token_kind::op_greater_equal:
+
+                return e.type = Type::Bool;
+
+            default:
+                throw CheckerError(
+                    "Unsupported binary operator",
+                    binary.op
+                );
+            }
+        }
+        }
+        return Type::Undefined;
+    }
+    void check_local_decl(local_decl_node& item)
+    {
+        const std::string& name = item.ident.value;
+
+        if (local_variables.contains(name))
+            throw CheckerError(
+                "Cannot declare an identifier more than once",
+                item.ident
+            );
+
+        if (item.t_exp)
+        {
+            Type actual_type = check_expr(*item.t_exp);
+
+            if (actual_type != item.type)
+                throw CheckerError(
+                    "Initializer type must match variable type",
+                    item.ident
+                );
+        }
+
+        local_variables.emplace(
+            name,
+            VariableSymbol{
+                name,
+                item.t_mutability,
+                item.type
+            }
+        );
+    }
+    void register_global(const module_decl_node& item)
+    {
+        const std::string& name = item.t_ident.value;
+
+        if (!all_names.insert(name).second)
+            throw CheckerError(
+                "Cannot declare an identifier more than once",
+                item.t_ident
+            );
+
+        global_variables.emplace(
+            name,
+            VariableSymbol{
+                name,
+                item.t_mutability,
+                item.t_type
+            }
+        );
+    }
+    void check_global_initializer(module_decl_node& item)
+    {
+        if (!item.t_exp)
+            return;
+
+        Type actual_type = check_expr(*item.t_exp);
+
+        if (actual_type != item.t_type)
+            throw CheckerError(
+                "Initializer type must match variable type",
+                item.t_ident);
     }
 };

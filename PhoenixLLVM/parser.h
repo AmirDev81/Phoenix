@@ -105,7 +105,8 @@ class Parser {
 		expect(token_kind::rbrace, "'}' Expected");
 		return item;
 	}
-	std::unique_ptr<block_item> parse_block_item() {
+	std::unique_ptr<block_item> parse_block_item() 
+	{
 
 		if (check(token_kind::kw_print) || check(token_kind::kw_println)) {
 			return parse_print();
@@ -140,7 +141,6 @@ class Parser {
 		}
 		throw ParserError("Invalid Block Item",current());
 	}
-
 	std::unique_ptr<local_decl_node> parse_local_decl() 
 	{
 		auto item = std::make_unique<local_decl_node>();
@@ -148,13 +148,18 @@ class Parser {
 			item->t_mutability = check(token_kind::kw_const) ? false : true;
 			advance();
 		}
+		consume(token_kind::kw_var);
 		item->ident = expect(token_kind::ident, "Identifier Expected");
-		expect(token_kind::ascr, "'::' Expected in Module Declations");
 
-		const token& type_token = parse_type();
-		item->type = parse_type_type(type_token.kind);
-
-		if (consume(token_kind::op_assign)) {
+		if (check(token_kind::ascr)) {
+			advance();
+			const token& type_token = parse_type();
+			item->type = parse_type_type(type_token.kind);
+		}
+		if (item->type == Type::Undefined) {
+			expect(token_kind::op_assign, "inferred types must initialzie the variable");
+			item->t_exp = parse_expr();
+		}else if (consume(token_kind::op_assign)) {
 			item->t_exp = parse_expr();
 		}
 		expect(token_kind::semi, "';' Expected");
@@ -176,24 +181,95 @@ class Parser {
 		advance();
 		expect(token_kind::lparen, "( expected");
 
-		if (check(token_kind::ident) || check_type())
-			item->t_exp = parse_expr();
-		else
-			throw ParserError("print call expected an expression",current());
+		item->t_exp = parse_expr();
 
 		expect(token_kind::rparen, ") expected");
 		expect(token_kind::semi, "';' Expected");
 		return item;
 	}
-	std::unique_ptr<expr> parse_expr() {
-		auto item = std::make_unique<expr>();
-		if (check_type() || check(token_kind::ident)) {
-			item->value = current();
-			item->type = parse_type_type(current().kind);
+
+	std::unique_ptr<expr> parse_prefix() {
+		token tok = current();
+		if (check_type()) 
+		{
 			advance();
-			return item;
+			auto node = std::make_unique<literal_expr>();
+			node->value = tok;
+			node->type = parse_type_type(tok.kind);
+			node->kind = ExprKind::Literal;
+			return node;
 		}
-		throw ParserError("Invalid Expression",current());
+		if (check(token_kind::ident)) {
+			advance();
+			auto node = std::make_unique<name_expr>();
+			node->ident = tok;
+			node->kind = ExprKind::Name;
+			return node;
+		}
+		if (consume(token_kind::lparen)) {
+			auto node = parse_expr();
+			expect(token_kind::rparen);
+			return node;
+		}
+		throw ParserError("Expected an expression",current());
+	}
+
+	std::unique_ptr<expr> parse_expr(int min_prec = 1)
+	{
+		auto left = parse_prefix();
+
+		while (true)
+		{
+			// Function calls have higher precedence than binary operators.
+			if (check(token_kind::lparen))
+			{
+				left = parse_call(std::move(left));
+				continue;
+			}
+
+			int prec = get_precedence(current().kind);
+
+			if (prec < min_prec)
+				break;
+
+			token op = current();
+
+			advance();
+			auto right = parse_expr(prec + 1);
+
+			auto binary = std::make_unique<binary_expr>();
+			binary->left = std::move(left);
+			binary->op = op;
+			binary->right = std::move(right);
+			left = std::move(binary);
+			left->kind = ExprKind::Binary;
+		}
+
+		return left;
+	}
+
+	std::unique_ptr<expr> parse_call(std::unique_ptr<expr> callee)
+	{
+		auto* name = dynamic_cast<name_expr*>(callee.get());
+
+		if (!name) throw ParserError("Invalid function call",current());
+
+		auto call = std::make_unique<call_expr>();
+		call->ident = name->ident;
+		call->kind = ExprKind::Call;
+
+		expect(token_kind::lparen);
+
+		if (!check(token_kind::rparen))
+		{
+			do
+			{
+				call->args.push_back(parse_expr());
+			} while (consume(token_kind::comma));
+		}
+
+		expect(token_kind::rparen);
+		return call;
 	}
 
 	bool check_type() {
@@ -278,4 +354,40 @@ public:
 				break;
 		}
 	}
+	int get_precedence(token_kind);
 };
+
+
+int Parser::get_precedence(token_kind kind)
+{
+	switch (kind)
+	{
+	case token_kind::op_or:
+		return 1;
+
+	case token_kind::op_and:
+		return 2;
+
+	case token_kind::op_equal:
+	case token_kind::op_not_equal:
+		return 3;
+
+	case token_kind::op_less:
+	case token_kind::op_greater:
+	case token_kind::op_less_equal:
+	case token_kind::op_greater_equal:
+		return 4;
+
+	case token_kind::op_plus:
+	case token_kind::op_minus:
+		return 5;
+
+	case token_kind::op_multiply:
+	case token_kind::op_divide:
+	case token_kind::op_modulo:
+		return 6;
+
+	default:
+		return -1;
+	}
+}
