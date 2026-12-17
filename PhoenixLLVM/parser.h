@@ -188,45 +188,64 @@ class Parser {
 		return item;
 	}
 
-	std::unique_ptr<expr> parse_prefix() {
+	std::unique_ptr<expr> parse_prefix()
+	{
 		token tok = current();
-		if (check_type()) 
+		// unary
+		if (check(token_kind::op_minus) ||
+			check(token_kind::op_not))
 		{
 			advance();
+
+			auto node = std::make_unique<unary_expr>();
+			node->op = tok;
+			node->operand = parse_prefix();
+			node->kind = ExprKind::Unary;
+
+			return node;
+		}
+		else {
+			return parse_postfix(parse_primary());
+		}
+	}
+
+	std::unique_ptr<expr> parse_primary() {
+		token tok = current();
+		if (is_literal())
+		{
+			advance();
+
 			auto node = std::make_unique<literal_expr>();
 			node->value = tok;
 			node->type = parse_type_type(tok.kind);
 			node->kind = ExprKind::Literal;
+
 			return node;
 		}
-		if (check(token_kind::ident)) {
-			advance();
+		//names
+		if (consume(token_kind::ident))
+		{
 			auto node = std::make_unique<name_expr>();
 			node->ident = tok;
 			node->kind = ExprKind::Name;
+
 			return node;
 		}
-		if (consume(token_kind::lparen)) {
+		//parantesis
+		if (consume(token_kind::lparen))
+		{
 			auto node = parse_expr();
 			expect(token_kind::rparen);
 			return node;
 		}
-		throw ParserError("Expected an expression",current());
+		throw ParserError("Expected an expression", current());
 	}
-
 	std::unique_ptr<expr> parse_expr(int min_prec = 1)
 	{
 		auto left = parse_prefix();
 
 		while (true)
 		{
-			// Function calls have higher precedence than binary operators.
-			if (check(token_kind::lparen))
-			{
-				left = parse_call(std::move(left));
-				continue;
-			}
-
 			int prec = get_precedence(current().kind);
 
 			if (prec < min_prec)
@@ -248,31 +267,37 @@ class Parser {
 		return left;
 	}
 
-	std::unique_ptr<expr> parse_call(std::unique_ptr<expr> callee)
+	std::unique_ptr<expr> parse_postfix(std::unique_ptr<expr> node)
 	{
-		auto* name = dynamic_cast<name_expr*>(callee.get());
-
-		if (!name) throw ParserError("Invalid function call",current());
-
-		auto call = std::make_unique<call_expr>();
-		call->ident = name->ident;
-		call->kind = ExprKind::Call;
-
-		expect(token_kind::lparen);
-
-		if (!check(token_kind::rparen))
+		while (check(token_kind::lparen))
 		{
-			do
+			auto* name = dynamic_cast<name_expr*>(node.get());
+
+			if (!name)
+				throw ParserError("Invalid function call", current());
+
+			auto call = std::make_unique<call_expr>();
+			call->ident = name->ident;
+			call->kind = ExprKind::Call;
+
+			expect(token_kind::lparen);
+
+			if (!check(token_kind::rparen))
 			{
-				call->args.push_back(parse_expr());
-			} while (consume(token_kind::comma));
+				do
+				{
+					call->args.push_back(parse_expr());
+				} while (consume(token_kind::comma));
+			}
+
+			expect(token_kind::rparen);
+			node = std::move(call);
 		}
 
-		expect(token_kind::rparen);
-		return call;
+		return node;
 	}
 
-	bool check_type() {
+	bool is_literal() {
 		return
 			check(token_kind::lit_int) ||
 			check(token_kind::lit_string) ||
@@ -298,6 +323,8 @@ class Parser {
 		}
 	}
 	
+
+
 	Type parse_type_type(const token_kind& t) {
 		switch (t) {
 		case token_kind::kw_int : 

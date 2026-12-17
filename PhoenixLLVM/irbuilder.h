@@ -618,7 +618,6 @@ public:
             throw std::runtime_error("Unsupported print type");
         }
     }
-
     llvm::Value* get_expression(const expr& e)
     {
         switch (e.kind)
@@ -706,7 +705,10 @@ public:
                 if (e.type == Type::Float)
                     return _builder.CreateFNeg(operand, "fneg");
             }
-
+            if (unary.op.kind == token_kind::op_not)
+            {
+                return _builder.CreateNot(operand, "not");
+            }
             throw std::runtime_error("Unsupported unary expression");
         }
 
@@ -803,7 +805,6 @@ public:
 
         throw std::runtime_error("Unknown expression kind");
     }
-
     llvm::Value* generate_logical_expression(const binary_expr& binary)
     {
         llvm::Value* left = get_expression(*binary.left);

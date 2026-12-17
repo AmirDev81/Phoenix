@@ -284,7 +284,12 @@ private:
                     }
                     return e.type = operandType;
                 }
-
+                if (unary.op.kind == token_kind::op_not) {
+                    if (operandType != Type::Bool) {
+                        throw CheckerError("Unary not requires a boolean operand", unary.op);
+                    }
+                    return e.type = operandType;
+                }
                 throw CheckerError("Unsupported unary operator", unary.op);
             }
             case ExprKind::Binary:

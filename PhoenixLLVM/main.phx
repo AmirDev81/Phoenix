@@ -1,5 +1,16 @@
 forge main() :: int{
+    
 
-    print (true && false);
+
+    //printline(10);
+    printline(!something());
     return 0;
+}
+
+
+
+forge something() :: bool{
+
+
+    return 50 <= 50;
 }
