@@ -5,6 +5,7 @@
 #include "ast.h"
 #include <iostream>
 
+
 struct VariableSymbol {
     std::string name;
     bool _mutable;
@@ -171,7 +172,7 @@ private:
             return;
         }
 
-        if (auto* assignment = dynamic_cast<module_assignment*>(&item))
+        if (auto* assignment = dynamic_cast<assignment_expr*>(&item))
         {
             walk_module_assignment(*assignment);
             return;
@@ -199,22 +200,22 @@ private:
             throw CheckerError("Cannot declare an identifier more than once", t);
         }
     }
-    void walk_module_assignment(const module_assignment& item)
+    void walk_module_assignment(const assignment_expr& item)
     {
-        const VariableSymbol& symbol = find_variable(item.t_ident);
-        if (!symbol._mutable)
-            throw CheckerError(
-                "Cannot assign to an immutable variable",
-                item.t_ident
-            );
+        auto* a = dynamic_cast<const name_expr*>(item.target.get());
+        token t = a->ident;
+        if (a) {
+            const VariableSymbol& symbol = find_variable(a->ident);
+            if (!symbol._mutable)
+                throw CheckerError("Cannot assign to an immutable variable", a->ident);
+            Type assigned_type = check_expr(*item.value);
 
-        Type assigned_type = check_expr(*item.t_exp);
-
-        if (assigned_type != symbol.type)
-            throw CheckerError(
-                "Assigned value must match variable type",
-                item.t_ident
-            );
+            if (assigned_type != symbol.type)
+                throw CheckerError("Assigned value must match variable type", a->ident);
+        }
+        else {
+            throw CheckerError("indentifier conversion failed : internal error",t);
+        }
     }
     const VariableSymbol& find_variable(const token& name) const
     {

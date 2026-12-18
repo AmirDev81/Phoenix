@@ -451,7 +451,7 @@ public:
                 returned = true;
             }
             else if (auto* a =
-                dynamic_cast<const module_assignment*>(b.get()))
+                dynamic_cast<const assignment_expr*>(b.get()))
             {
                 visit_assignment(*a);
             }
@@ -559,12 +559,18 @@ public:
             }
         );
     }
-    void visit_assignment(const module_assignment& item)
+
+
+    void visit_assignment(const assignment_expr& item)
     {
-        auto& symbol = find_variable(item.t_ident.value);
-        llvm::Value* value = get_expression(*item.t_exp);
-        _builder.CreateStore(value, symbol.storage);
+        if (auto* a = dynamic_cast<const name_expr*>(item.target.get())) {
+            auto& symbol = find_variable(a->ident.value);
+            llvm::Value* value = get_expression(item);
+            _builder.CreateStore(value, symbol.storage);
+        }else
+        throw std::runtime_error("indentifier conversion failed : internal error");
     }
+
     std::string get_defualt_uninitialized(Type t) {
 
         switch (t) {
@@ -618,6 +624,7 @@ public:
             throw std::runtime_error("Unsupported print type");
         }
     }
+
     llvm::Value* get_expression(const expr& e)
     {
         switch (e.kind)
@@ -765,6 +772,9 @@ public:
                     ? _builder.CreateFCmpONE(left, right, "fne")
                     : _builder.CreateICmpNE(left, right, "ne");
 
+
+
+
                 // Ordering
             case token_kind::op_less:
                 if (is_float)
@@ -801,8 +811,39 @@ public:
                 throw std::runtime_error("Unsupported binary operator");
             }
         }
-        }
 
+        default:
+            if (e.kind == ExprKind::Assignment) {
+                const auto& binary = static_cast<const assignment_expr&>(e);
+
+                llvm::Value* left1;
+                left1 = get_expression(*binary.target);
+                llvm::Value* right2;
+                right2 = get_expression(*binary.value);
+
+                bool is_float1;
+                is_float1 = binary.target->type == Type::Float;
+                switch (binary.op.kind)
+                {
+                case token_kind::op_plus_assign:
+                    return is_float1
+                        ? _builder.CreateFAdd(left1, right2, "fadd")
+                        : _builder.CreateAdd(left1, right2, "add");
+                case token_kind::op_minus_assign:
+                    return is_float1
+                        ? _builder.CreateFSub(left1, right2, "fsub")
+                        : _builder.CreateSub(left1, right2, "sub");
+                case token_kind::op_multiply_assign:
+                    return is_float1
+                        ? _builder.CreateFMul(left1, right2, "fmul")
+                        : _builder.CreateMul(left1, right2, "mul");
+                case token_kind::op_divide_assign:
+                    return is_float1
+                        ? _builder.CreateFDiv(left1, right2, "fdiv")
+                        : _builder.CreateSDiv(left1, right2, "div");
+                }
+            }
+        }
         throw std::runtime_error("Unknown expression kind");
     }
     llvm::Value* generate_logical_expression(const binary_expr& binary)

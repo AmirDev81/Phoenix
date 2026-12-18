@@ -17,8 +17,6 @@ class Parser {
 
 	const token& current();
 
-	//=== === === === === === === === === === === === === === === === === Expressison Declarations === === === === === === === === === === === === === === === ===
-	
 	int get_precedence(token_kind);
 	const token& expect(token_kind, const std::string& = "Syntax Error");
 	const token& advance();
@@ -37,10 +35,6 @@ class Parser {
 	std::unique_ptr<expr> parse_primary();
 	std::unique_ptr<expr> parse_expr(int min_prec = 1);
 	std::unique_ptr<expr> parse_postfix(std::unique_ptr<expr> node);
-	//=======================================================OPERATIONS=========================================
-
-
-	//==================================================INTERANL PARSING==============================================
 
 	std::unique_ptr<module> parse_module();
 	std::unique_ptr<fio_decl> parse_fio();
@@ -48,11 +42,13 @@ class Parser {
 	std::unique_ptr<block_node> parse_block();
 	std::unique_ptr<block_item> parse_block_item();
 	std::unique_ptr<local_decl_node> parse_local_decl();
-	std::unique_ptr<module_assignment> parse_assignment();
+	std::unique_ptr<assignment_expr> parse_assignment();
 	std::unique_ptr<print_call> parse_print();
+	bool is_right_associative(token_kind t);
+	bool is_assignment_operator(token_kind t);
+	
+	public:
 
-
-public:
 	//============================================================PUBLIC METHODES=====================================================
 	std::unique_ptr<program> parse();
 	Parser(const std::string& contents);

@@ -6,30 +6,36 @@ int Parser::get_precedence(token_kind kind)
 {
 	switch (kind)
 	{
-	case token_kind::op_or:
+	case token_kind::op_assign:
+	case token_kind::op_plus_assign:
+	case token_kind::op_minus_assign:
+	case token_kind::op_multiply_assign:
+	case token_kind::op_divide_assign:
 		return 1;
+	case token_kind::op_or:
+		return 2;
 
 	case token_kind::op_and:
-		return 2;
+		return 3;
 
 	case token_kind::op_equal:
 	case token_kind::op_not_equal:
-		return 3;
+		return 4;
 
 	case token_kind::op_less:
 	case token_kind::op_greater:
 	case token_kind::op_less_equal:
 	case token_kind::op_greater_equal:
-		return 4;
+		return 5;
 
 	case token_kind::op_plus:
 	case token_kind::op_minus:
-		return 5;
+		return 6;
 
 	case token_kind::op_multiply:
 	case token_kind::op_divide:
 	case token_kind::op_modulo:
-		return 6;
+		return 7;
 
 	default:
 		return -1;
@@ -100,17 +106,33 @@ std::unique_ptr<expr> Parser::parse_expr(int min_prec)
 		if (prec < min_prec)
 			break;
 
-		token op = current();
+		token op = advance();
 
-		advance();
-		auto right = parse_expr(prec + 1);
+		auto right = parse_expr(is_right_associative(op.kind) ? prec : prec + 1);
 
-		auto binary = std::make_unique<binary_expr>();
-		binary->left = std::move(left);
-		binary->op = op;
-		binary->right = std::move(right);
-		left = std::move(binary);
-		left->kind = ExprKind::Binary;
+		if (is_assignment_operator(op.kind))
+		{
+			auto assignment = std::make_unique<assignment_expr>();
+
+			assignment->target = std::move(left);
+			assignment->op = op;
+			assignment->value = std::move(right);
+
+			left = std::move(assignment);
+		}
+		else
+		{
+			auto binary = std::make_unique<binary_expr>();
+
+			binary->left = std::move(left);
+			binary->op = op;
+			binary->right = std::move(right);
+
+			left = std::move(binary);
+			left->kind = ExprKind::Binary;
+		}
+
+
 	}
 
 	return left;
@@ -144,4 +166,30 @@ std::unique_ptr<expr> Parser::parse_postfix(std::unique_ptr<expr> node)
 	}
 
 	return node;
+}
+
+bool Parser::is_right_associative(token_kind t) {
+	switch (t) {
+		case token_kind::op_assign:
+		case token_kind::op_plus_assign:
+		case token_kind::op_minus_assign:
+		case token_kind::op_multiply_assign:
+		case token_kind::op_divide_assign:
+			return true;
+		default:
+			return false;
+	}
+}
+bool Parser::is_assignment_operator(token_kind t)
+{
+	switch (t) {
+		case token_kind::op_assign:
+		case token_kind::op_plus_assign:
+		case token_kind::op_minus_assign:
+		case token_kind::op_multiply_assign:
+		case token_kind::op_divide_assign:
+			return true;
+		default:
+			return false;
+	}
 }

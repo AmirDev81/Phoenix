@@ -44,7 +44,8 @@ enum class ExprKind {
 	Name,
 	Unary,
 	Binary,
-	Call
+	Call,
+	Assignment
 };
 
 struct expr : node {
@@ -62,12 +63,37 @@ struct literal_expr : expr {
 	}
 };
 
+struct assignment_expr : expr,block_item {
+	std::unique_ptr<expr> target;
+	token op;
+	std::unique_ptr<expr> value;
+
+	assignment_expr() {}
+	assignment_expr(
+			std::unique_ptr<expr> left,
+			token op,
+			std::unique_ptr<expr> right
+		)
+		: expr(ExprKind::Binary),
+		target(std::move(left)),
+		op(op),
+		value(std::move(right)) {
+	}
+};
+
+
+struct assignment_stmt : block_item {
+	token target;
+	token op;
+	std::unique_ptr<expr> value;
+};
+
 struct name_expr : expr {
 	token ident;
 	name_expr() {}
 
 	name_expr(token ident)
-		: expr(ExprKind::Name), ident(ident) {
+		: expr(ExprKind::Assignment), ident(ident) {
 	}
 };
 
@@ -155,11 +181,6 @@ struct fio_decl : module {
 	token ident;
 	Type ret;
 	std::unique_ptr<block_node> block;
-};
-
-struct module_assignment : block_item {
-	token t_ident;
-	std::unique_ptr<expr> t_exp;
 };
 
 struct print_call : block_item {

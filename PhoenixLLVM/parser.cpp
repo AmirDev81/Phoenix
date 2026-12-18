@@ -128,7 +128,7 @@ std::unique_ptr<block_item> Parser::parse_block_item()
 			expect(token_kind::semi, "';' Expected");
 			return item;
 		}
-		else if (peek(1) == token_kind::op_assign)
+		else if (is_assignment_operator(peek(1)))
 		{
 			return parse_assignment();
 		}
@@ -168,14 +168,16 @@ std::unique_ptr<local_decl_node> Parser::parse_local_decl()
 	return item;
 }
 
-std::unique_ptr<module_assignment> Parser::parse_assignment() {
-	auto item = std::make_unique<module_assignment>();
-	item->t_ident = expect(token_kind::ident, "Identifier Expected");
-	expect(token_kind::op_assign, "'=' Expected");
-	item->t_exp = parse_expr();
-
+std::unique_ptr<assignment_expr> Parser::parse_assignment() {
+	auto item = std::make_unique<assignment_expr>();
+	item->kind = ExprKind::Assignment;
+	item->target = parse_primary();
+	item->op = advance();
+	if (!is_assignment_operator(item->op.kind)) {
+		throw ParserError("Invalid Assignment Operator", item->op);
+	}
+	item->value = parse_expr();
 	expect(token_kind::semi, "';' Expected");
-
 	return item;
 }
 
@@ -205,6 +207,8 @@ bool Parser::is_literal() {
 bool Parser::check_assignment(int off = 0) {
 	return peek(off) == token_kind::op_assign;
 }
+
+
 
 const Type& Parser::parse_literal_type(const token& t) {
 	switch (t.kind) {
