@@ -751,55 +751,13 @@ public:
             case token_kind::op_divide:
             {
                 if (is_float) return _builder.CreateFDiv(left, right, "fdiv");
-                llvm::Value* is_zero = _builder.CreateICmpEQ(
-                    right,
-                    llvm::Constant::getNullValue(right->getType()),
-                    "div.zero"
-                );
-
-                llvm::Function* function =
-                    _builder.GetInsertBlock()->getParent();
-
-                llvm::BasicBlock* error_block =
-                    llvm::BasicBlock::Create(_context, "div.error", function);
-
-                llvm::BasicBlock* continue_block =
-                    llvm::BasicBlock::Create(_context, "div.continue", function);
-
-                _builder.CreateCondBr(is_zero, error_block, continue_block);
-
-                // Error path
-                _builder.SetInsertPoint(error_block);
-
-                llvm::Value* error_message = _builder.CreateGlobalStringPtr(
-                    "Runtime Error: Division by zero.\n"
-                );
-
-                _builder.CreateCall(_printf, { error_message });
-
-                auto* exit_type = llvm::FunctionType::get(
-                    llvm::Type::getVoidTy(_context),
-                    { llvm::Type::getInt32Ty(_context) },
-                    false
-                );
-
-                auto exit_function = _module.getOrInsertFunction("exit", exit_type);
-
-                _builder.CreateCall(
-                    exit_function,
-                    { llvm::ConstantInt::get(llvm::Type::getInt32Ty(_context), 1) }
-                );
-
-                _builder.CreateUnreachable();
-
-                // Normal path
-                _builder.SetInsertPoint(continue_block);
+                check_devision_by_zero(right);
                     
-                 _builder.CreateSDiv(left, right, "div");
-
-
+                 return _builder.CreateSDiv(left, right, "div");
             }
             case token_kind::op_modulo:
+
+                check_devision_by_zero(right);
                 return _builder.CreateSRem(left, right, "mod");
 
                 // Equality
@@ -812,10 +770,6 @@ public:
                 return is_float
                     ? _builder.CreateFCmpONE(left, right, "fne")
                     : _builder.CreateICmpNE(left, right, "ne");
-
-
-
-
                 // Ordering
             case token_kind::op_less:
                 if (is_float)
@@ -908,6 +862,15 @@ public:
                     return result;
                 }
                 case token_kind::op_divide_assign: {
+                    if (is_float1) {
+
+                        auto r =  _builder.CreateFDiv(left1, right2, "fdiv");
+                        return _builder.CreateStore(r, symbol.storage);
+
+                    }
+
+                    check_devision_by_zero(right2);
+                    
                     if (!is_valid)
                         throw std::runtime_error("/= can only be used with floats and integers");
                     llvm::Value* result = is_float1
@@ -920,6 +883,51 @@ public:
             }
         }
         throw std::runtime_error("Unknown expression kind");
+    }
+    void check_devision_by_zero(llvm::Value* right)
+    {
+        llvm::Value* is_zero = _builder.CreateICmpEQ(
+            right,
+            llvm::Constant::getNullValue(right->getType()),
+            "div.zero"
+        );
+        llvm::Function* function =
+            _builder.GetInsertBlock()->getParent();
+
+        llvm::BasicBlock* error_block =
+            llvm::BasicBlock::Create(_context, "div.error", function);
+
+        llvm::BasicBlock* continue_block =
+            llvm::BasicBlock::Create(_context, "div.continue", function);
+
+        _builder.CreateCondBr(is_zero, error_block, continue_block);
+
+        // Error path
+        _builder.SetInsertPoint(error_block);
+
+        llvm::Value* error_message = _builder.CreateGlobalStringPtr(
+            "Runtime Error: Division by zero.\n"
+        );
+
+        _builder.CreateCall(_printf, { error_message });
+
+        auto* exit_type = llvm::FunctionType::get(
+            llvm::Type::getVoidTy(_context),
+            { llvm::Type::getInt32Ty(_context) },
+            false
+        );
+
+        auto exit_function = _module.getOrInsertFunction("exit", exit_type);
+
+        _builder.CreateCall(
+            exit_function,
+            { llvm::ConstantInt::get(llvm::Type::getInt32Ty(_context), 1) }
+        );
+
+        _builder.CreateUnreachable();
+
+        // Normal path
+        _builder.SetInsertPoint(continue_block);
     }
     llvm::Value* generate_logical_expression(const binary_expr& binary)
     {
