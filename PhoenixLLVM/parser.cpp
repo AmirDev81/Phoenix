@@ -204,12 +204,6 @@ bool Parser::is_literal() {
 		check(token_kind::kw_false);
 }
 
-bool Parser::check_assignment(int off = 0) {
-	return peek(off) == token_kind::op_assign;
-}
-
-
-
 const Type& Parser::parse_literal_type(const token& t) {
 	switch (t.kind) {
 	case token_kind::lit_int:

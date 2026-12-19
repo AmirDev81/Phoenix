@@ -206,6 +206,8 @@ private:
         token t = a->ident;
         if (a) {
             const VariableSymbol& symbol = find_variable(a->ident);
+            
+            item.target->type = symbol.type;
             if (!symbol._mutable)
                 throw CheckerError("Cannot assign to an immutable variable", a->ident);
             Type assigned_type = check_expr(*item.value);
@@ -217,6 +219,7 @@ private:
             throw CheckerError("indentifier conversion failed : internal error",t);
         }
     }
+
     const VariableSymbol& find_variable(const token& name) const
     {
         auto local = local_variables.find(name.value);
@@ -294,17 +297,18 @@ private:
                 throw CheckerError("Unsupported unary operator", unary.op);
             }
             case ExprKind::Binary:
+
             {
-            auto& binary = static_cast<binary_expr&>(e);
+                auto& binary = static_cast<binary_expr&>(e);
 
-            Type left = check_expr(*binary.left);
-            Type right = check_expr(*binary.right);
+                Type left = check_expr(*binary.left);
+                Type right = check_expr(*binary.right);
 
-            if (left != right)
-                throw CheckerError("Binary operands must have matching types",binary.op);
+                if (left != right)
+                    throw CheckerError("Binary operands must have matching types", binary.op);
 
-            switch (binary.op.kind)
-            {
+                switch (binary.op.kind)
+                {
                 case token_kind::op_plus:
                 case token_kind::op_minus:
                 case token_kind::op_multiply:
@@ -312,7 +316,7 @@ private:
                 case token_kind::op_modulo:
 
                     if (left != Type::Int && left != Type::Float)
-                        throw CheckerError("Arithmetic requires numeric operands",binary.op);
+                        throw CheckerError("Arithmetic requires numeric operands", binary.op);
 
                     return e.type = left;
 
@@ -334,8 +338,21 @@ private:
                     e.type = Type::Bool;
                     return Type::Bool;
                 default:
-                    throw CheckerError("Unsupported binary operator",binary.op);
+                    throw CheckerError("Unsupported binary operator", binary.op);
+                }
             }
+            case ExprKind::Assignment: {
+                auto& binary = static_cast<assignment_expr&>(e);
+
+                Type target = check_expr(*binary.target);
+                Type value = check_expr(*binary.value);
+
+                if (target != value)
+                    throw CheckerError("Assignment operands must have matching types", binary.op);
+                if (binary.target->kind != ExprKind::Name) {
+                    throw CheckerError("left side of assignment should be a variable name");
+                }
+                return value;
             }
         }
         return Type::Undefined;
@@ -356,7 +373,9 @@ private:
         {
             Type actual_type = check_expr(*item.t_exp);
 
-            if (actual_type != item.type)
+            if (item.type == Type::Undefined) {
+                item.type = actual_type;
+            }else if (actual_type != item.type)
                 throw CheckerError(
                     "Initializer type must match variable type",
                     item.ident
@@ -372,6 +391,7 @@ private:
             }
         );
     }
+
     void register_global(const module_decl_node& item)
     {
         const std::string& name = item.t_ident.value;
@@ -391,6 +411,7 @@ private:
             }
         );
     }
+
     void check_global_initializer(module_decl_node& item)
     {
         if (!item.t_exp)

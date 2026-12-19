@@ -74,18 +74,11 @@ struct assignment_expr : expr,block_item {
 			token op,
 			std::unique_ptr<expr> right
 		)
-		: expr(ExprKind::Binary),
+		: expr(ExprKind::Assignment),
 		target(std::move(left)),
 		op(op),
 		value(std::move(right)) {
 	}
-};
-
-
-struct assignment_stmt : block_item {
-	token target;
-	token op;
-	std::unique_ptr<expr> value;
 };
 
 struct name_expr : expr {
@@ -93,7 +86,7 @@ struct name_expr : expr {
 	name_expr() {}
 
 	name_expr(token ident)
-		: expr(ExprKind::Assignment), ident(ident) {
+		: expr(ExprKind::Name), ident(ident) {
 	}
 };
 
@@ -175,6 +168,9 @@ struct local_decl_node : block_item {
 	token ident;
 	Type type;
 	std::unique_ptr<expr> t_exp;
+	local_decl_node() :type(Type::Undefined),t_mutability(true){
+
+	}
 };
 
 struct fio_decl : module {

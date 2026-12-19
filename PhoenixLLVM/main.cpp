@@ -123,5 +123,9 @@ int main(int argc, char* argv[])
         std::cerr << "Checker Error : " << error.what() << '\n';
         return 1;
     }
+    catch (const std::runtime_error& error) {
+        std::cerr << "RuntimeError : " << error.what() << '\n';
+        return 1;
+    }
 
 }

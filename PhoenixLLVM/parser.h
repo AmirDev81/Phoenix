@@ -25,7 +25,6 @@ class Parser {
 	bool consume(const token_kind&);
 	bool check(const token_kind&);
 	bool is_literal();
-	bool check_assignment(int);
 	const Type& parse_literal_type(const token&);
 
 	const Type& parse_data_type();

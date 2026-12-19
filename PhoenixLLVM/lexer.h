@@ -154,7 +154,7 @@ private:
 	}
 	token read_identifier_keyword() {
 		begin_token();
-		while (isLetterOrNumber(static_cast<unsigned char>(peek())) && !at_end()) {
+		while ((isLetterOrNumber(static_cast<unsigned char>(peek())) || check('_')) && !at_end()) {
 			advance();
 		}
 		return check_keyword();

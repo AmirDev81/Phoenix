@@ -566,7 +566,7 @@ public:
         if (auto* a = dynamic_cast<const name_expr*>(item.target.get())) {
             auto& symbol = find_variable(a->ident.value);
             llvm::Value* value = get_expression(item);
-            _builder.CreateStore(value, symbol.storage);
+            //_builder.CreateStore(value, symbol.storage);
         }else
         throw std::runtime_error("indentifier conversion failed : internal error");
     }
@@ -821,26 +821,60 @@ public:
                 llvm::Value* right2;
                 right2 = get_expression(*binary.value);
 
+
+                bool is_valid = binary.value->type == Type::Float || binary.value->type == Type::Int;
                 bool is_float1;
                 is_float1 = binary.target->type == Type::Float;
+                auto* a = dynamic_cast<const name_expr*>(binary.target.get());
+                if(!a)
+                    throw std::runtime_error("indentifier conversion failed : internal error");
+                auto& symbol = find_variable(a->ident.value);
+
                 switch (binary.op.kind)
                 {
-                case token_kind::op_plus_assign:
-                    return is_float1
+                case token_kind::op_assign:
+                    _builder.CreateStore(right2, symbol.storage);
+                     return right2;
+
+                case token_kind::op_plus_assign: {
+
+                    if(!is_valid)
+                        throw std::runtime_error("+= can only be used with floats and integers");
+                    llvm::Value* result = is_float1
                         ? _builder.CreateFAdd(left1, right2, "fadd")
                         : _builder.CreateAdd(left1, right2, "add");
-                case token_kind::op_minus_assign:
-                    return is_float1
+
+                    _builder.CreateStore(result, symbol.storage);
+                    return result;
+                }
+
+                case token_kind::op_minus_assign: {
+                    if (!is_valid)
+                        throw std::runtime_error("-= can only be used with floats and integers");
+                    llvm::Value* result = is_float1
                         ? _builder.CreateFSub(left1, right2, "fsub")
                         : _builder.CreateSub(left1, right2, "sub");
-                case token_kind::op_multiply_assign:
-                    return is_float1
+                    _builder.CreateStore(result, symbol.storage);
+                    return result;
+                }
+                case token_kind::op_multiply_assign: {
+                    if (!is_valid)
+                        throw std::runtime_error("*= can only be used with floats and integers");
+                    llvm::Value* result = is_float1
                         ? _builder.CreateFMul(left1, right2, "fmul")
                         : _builder.CreateMul(left1, right2, "mul");
-                case token_kind::op_divide_assign:
-                    return is_float1
+                    _builder.CreateStore(result, symbol.storage);
+                    return result;
+                }
+                case token_kind::op_divide_assign: {
+                    if (!is_valid)
+                        throw std::runtime_error("/= can only be used with floats and integers");
+                    llvm::Value* result = is_float1
                         ? _builder.CreateFDiv(left1, right2, "fdiv")
                         : _builder.CreateSDiv(left1, right2, "div");
+                    _builder.CreateStore(result, symbol.storage);
+                    return result;
+                }
                 }
             }
         }

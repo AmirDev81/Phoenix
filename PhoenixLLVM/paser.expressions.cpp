@@ -113,7 +113,7 @@ std::unique_ptr<expr> Parser::parse_expr(int min_prec)
 		if (is_assignment_operator(op.kind))
 		{
 			auto assignment = std::make_unique<assignment_expr>();
-
+			assignment->kind = ExprKind::Assignment;
 			assignment->target = std::move(left);
 			assignment->op = op;
 			assignment->value = std::move(right);
@@ -131,8 +131,6 @@ std::unique_ptr<expr> Parser::parse_expr(int min_prec)
 			left = std::move(binary);
 			left->kind = ExprKind::Binary;
 		}
-
-
 	}
 
 	return left;
