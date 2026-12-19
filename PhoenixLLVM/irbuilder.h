@@ -240,6 +240,7 @@ public:
     }
     void generate(const program& program, const std::filesystem::path& outputPath)
     {
+        define_printf();
         // Declare all functions first.
         for (const auto& item : program.n_modules)
         {
@@ -477,14 +478,7 @@ public:
         if (!statement.t_exp)
             return;
 
-        llvm::FunctionType* printf_type =
-            llvm::FunctionType::get(
-                _builder.getInt32Ty(),
-                _builder.getInt8Ty()->getPointerTo(),
-                true
-            );
 
-        _printf = _module.getOrInsertFunction("printf", printf_type);
 
         Type type = statement.t_exp->type;
 
@@ -511,6 +505,17 @@ public:
             get_format_string(type, statement.newLine);
 
         _builder.CreateCall(_printf, { format, value });
+    }
+    void define_printf()
+    {
+        llvm::FunctionType* printf_type =
+            llvm::FunctionType::get(
+                _builder.getInt32Ty(),
+                _builder.getInt8Ty()->getPointerTo(),
+                true
+            );
+
+        _printf = _module.getOrInsertFunction("printf", printf_type);
     }
     void visit_module_dec(const module_decl_node& item)
     {
@@ -737,27 +742,63 @@ public:
 
             switch (binary.op.kind)
             {
-                // Arithmetic
-            case token_kind::op_plus:
-                return is_float
-                    ? _builder.CreateFAdd(left, right, "fadd")
-                    : _builder.CreateAdd(left, right, "add");
+            case token_kind::op_plus:  return is_float ? _builder.CreateFAdd(left, right, "fadd") : _builder.CreateAdd(left, right, "add");
 
-            case token_kind::op_minus:
-                return is_float
-                    ? _builder.CreateFSub(left, right, "fsub")
-                    : _builder.CreateSub(left, right, "sub");
+            case token_kind::op_minus: return is_float ? _builder.CreateFSub(left, right, "fsub") : _builder.CreateSub(left, right, "sub");
 
-            case token_kind::op_multiply:
-                return is_float
-                    ? _builder.CreateFMul(left, right, "fmul")
-                    : _builder.CreateMul(left, right, "mul");
+            case token_kind::op_multiply: return is_float ? _builder.CreateFMul(left, right, "fmul") : _builder.CreateMul(left, right, "mul");
 
             case token_kind::op_divide:
-                return is_float
-                    ? _builder.CreateFDiv(left, right, "fdiv")
-                    : _builder.CreateSDiv(left, right, "div");
+            {
+                if (is_float) return _builder.CreateFDiv(left, right, "fdiv");
+                llvm::Value* is_zero = _builder.CreateICmpEQ(
+                    right,
+                    llvm::Constant::getNullValue(right->getType()),
+                    "div.zero"
+                );
 
+                llvm::Function* function =
+                    _builder.GetInsertBlock()->getParent();
+
+                llvm::BasicBlock* error_block =
+                    llvm::BasicBlock::Create(_context, "div.error", function);
+
+                llvm::BasicBlock* continue_block =
+                    llvm::BasicBlock::Create(_context, "div.continue", function);
+
+                _builder.CreateCondBr(is_zero, error_block, continue_block);
+
+                // Error path
+                _builder.SetInsertPoint(error_block);
+
+                llvm::Value* error_message = _builder.CreateGlobalStringPtr(
+                    "Runtime Error: Division by zero.\n"
+                );
+
+                _builder.CreateCall(_printf, { error_message });
+
+                auto* exit_type = llvm::FunctionType::get(
+                    llvm::Type::getVoidTy(_context),
+                    { llvm::Type::getInt32Ty(_context) },
+                    false
+                );
+
+                auto exit_function = _module.getOrInsertFunction("exit", exit_type);
+
+                _builder.CreateCall(
+                    exit_function,
+                    { llvm::ConstantInt::get(llvm::Type::getInt32Ty(_context), 1) }
+                );
+
+                _builder.CreateUnreachable();
+
+                // Normal path
+                _builder.SetInsertPoint(continue_block);
+                    
+                 _builder.CreateSDiv(left, right, "div");
+
+
+            }
             case token_kind::op_modulo:
                 return _builder.CreateSRem(left, right, "mod");
 
