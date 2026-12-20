@@ -8,10 +8,10 @@
 #include "ast.h"
 #include "semantic.h"
 #include "irbuilder.h"
+#include<windows.h>
 
 int main(int argc, char* argv[])
 {
-
     if (argc < 2)
     {
         std::cerr << "Usage: PhoenixLLVM <source_file> [-o <output_file>]\n";

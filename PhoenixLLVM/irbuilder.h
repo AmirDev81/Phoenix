@@ -13,6 +13,7 @@
 #include <vector>
 #include <filesystem>
 #include <Windows.h>
+#include <cstdint>
 
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -641,8 +642,15 @@ public:
 
             switch (e.type)
             {
-            case Type::Int:
+            case Type::Int:{
+                long long v = std::stoll(value.value);
+                if (v < INT32_MIN || v > INT32_MAX) {
+                    throw std::runtime_error("Integer literal out of range");
+
+                    //this should allow -2147483648 but it doesnt so fix later
+                }
                 return _builder.getInt32(std::stoi(value.value));
+            }
 
             case Type::Float:
                 return llvm::ConstantFP::get(
@@ -711,8 +719,9 @@ public:
 
             if (unary.op.kind == token_kind::op_minus)
             {
-                if (e.type == Type::Int)
+                if (e.type == Type::Int) {
                     return _builder.CreateNeg(operand, "neg");
+                }
 
                 if (e.type == Type::Float)
                     return _builder.CreateFNeg(operand, "fneg");
