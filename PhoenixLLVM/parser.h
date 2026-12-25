@@ -36,13 +36,15 @@ class Parser {
 	std::unique_ptr<expr> parse_postfix(std::unique_ptr<expr> node);
 
 	std::unique_ptr<module> parse_module();
-	std::unique_ptr<fio_decl> parse_fio();
+	std::unique_ptr<forge_decl> parse_forge_decl();
 	std::unique_ptr<module_decl_node> parse_module_decl();
 	std::unique_ptr<block_node> parse_block();
 	std::unique_ptr<block_item> parse_block_item();
+	std::unique_ptr<forge_call> parse_function_call();
 	std::unique_ptr<local_decl_node> parse_local_decl();
 	std::unique_ptr<assignment_expr> parse_assignment();
 	std::unique_ptr<print_call> parse_print();
+	std::unique_ptr<parameter> parse_prameter();
 	bool is_right_associative(token_kind t);
 	bool is_assignment_operator(token_kind t);
 	

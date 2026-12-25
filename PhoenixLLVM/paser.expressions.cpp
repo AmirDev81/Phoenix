@@ -155,7 +155,7 @@ std::unique_ptr<expr> Parser::parse_postfix(std::unique_ptr<expr> node)
 		{
 			do
 			{
-				call->args.push_back(parse_expr());
+				call->args.push_back(*parse_expr());
 			} while (consume(token_kind::comma));
 		}
 

@@ -55,17 +55,43 @@ std::unique_ptr<module> Parser::parse_module() {
 		return parse_module_decl();
 	}
 	if (check(token_kind::kw_forge)) {
-		return parse_fio();
+		return parse_forge_decl();
 	}
 	throw ParserError("Invalid module", current());
 }
 
-std::unique_ptr<fio_decl> Parser::parse_fio() {
+std::unique_ptr<parameter> Parser:: parse_prameter() {
+
+	auto item = std::make_unique<parameter>();
+	if (check(token_kind::kw_const) || check(token_kind::kw_mut)) {
+		item->is_mutable = check(token_kind::kw_const) ? false : true;
+		advance();
+	}
+	item->ident = expect(token_kind::ident, "Identifier Expected");
+	expect(token_kind::ascr, "'::' Expected in Module Declations");
+
+	item->type = parse_data_type();
+
+	//defualt parameters
+	//if (consume(token_kind::op_assign)) {
+	//	item->t_exp = parse_expr();
+	//}
+	return item;
+}
+
+std::unique_ptr<forge_decl> Parser::parse_forge_decl() {
 	advance();
-	auto item = std::make_unique<fio_decl>();
+	auto item = std::make_unique<forge_decl>();
 	item->ident = expect(token_kind::ident, "Identifier Expected");
 	expect(token_kind::lparen, "'(' Expected");
+	if (check(token_kind::ident) || check(token_kind::kw_const) || check(token_kind::kw_mut)) {
+		item->parameters.push_back(*parse_prameter());
+		while (consume(token_kind::comma)) {
+			item->parameters.push_back(*parse_prameter());
+		}
+	}
 	expect(token_kind::rparen, "')' Expected");
+
 	if (check(token_kind::ascr)) {
 		advance();
 
@@ -103,6 +129,7 @@ std::unique_ptr<block_node> Parser::parse_block() {
 		item->items.push_back(parse_block_item());
 	}
 	expect(token_kind::rbrace, "'}' Expected");
+
 	return item;
 }
 
@@ -121,12 +148,7 @@ std::unique_ptr<block_item> Parser::parse_block_item()
 			return parse_local_decl();
 		}
 		if (peek(1) == token_kind::lparen) {
-			auto item = std::make_unique<fio_call>();
-			item->ident = expect(token_kind::ident, "Identifier Expected");
-			expect(token_kind::lparen, "'(' Expected");
-			expect(token_kind::rparen, "')' Expected");
-			expect(token_kind::semi, "';' Expected");
-			return item;
+			return parse_function_call();
 		}
 		else if (is_assignment_operator(peek(1)))
 		{
@@ -142,6 +164,25 @@ std::unique_ptr<block_item> Parser::parse_block_item()
 	}
 	throw ParserError("Invalid Block Item", current());
 }
+
+std::unique_ptr<forge_call> Parser::parse_function_call()
+{
+	auto item = std::make_unique<forge_call>();
+	item->ident = expect(token_kind::ident, "Identifier Expected");
+	expect(token_kind::lparen, "'(' Expected");
+
+	if (!check(token_kind::rparen)) {
+		item->arguments.push_back(*parse_expr());
+		while (consume(token_kind::comma)) {
+			item->arguments.push_back(*parse_expr());
+		}
+	}
+
+	expect(token_kind::rparen, "')' Expected");
+	expect(token_kind::semi, "';' Expected");
+	return item;
+}
+
 
 std::unique_ptr<local_decl_node> Parser::parse_local_decl()
 {

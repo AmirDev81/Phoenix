@@ -16,10 +16,10 @@ struct VariableSymbol {
 struct FunctionSymbol {
     std::string name;
     Type type;
-    const fio_decl* declaration;
+    const forge_decl* declaration;
+    std::vector<parameter> parameters;
     // Parameter information comes later.
 };
-
 
 class CheckerError : public std::runtime_error {
 
@@ -29,7 +29,6 @@ public:
     CheckerError(const std::string& message)
         : std::runtime_error(message) {}
 };
-
 
 class checker {
 
@@ -49,7 +48,7 @@ public:
         // Pass 1: register function declarations.
         for (auto& item : p.n_modules)
         {
-            if (auto* function = dynamic_cast<fio_decl*>(item.get()))
+            if (auto* function = dynamic_cast<forge_decl*>(item.get()))
                 register_fio_decl(*function);
         }
 
@@ -87,13 +86,13 @@ public:
         // Pass 4: check function bodies.
         for (auto& item : p.n_modules)
         {
-            if (auto* function = dynamic_cast<fio_decl*>(item.get()))
-                check_fio_body(*function);
+            if (auto* function = dynamic_cast<forge_decl*>(item.get()))
+                check_forge_body(*function);
         }
     }
 
 private:
-    void register_fio_decl(const fio_decl& item)
+    void register_fio_decl(const forge_decl& item)
     {
         all_dublicate_check(item.ident);
 
@@ -108,11 +107,18 @@ private:
         {
             throw CheckerError("Cannot declare an identifier more than once",item.ident);
         }
+
+        auto f = functions.find(item.ident.value);
+
+        if (f != functions.end()) {
+            for (auto i : item.parameters) {
+                f->second.parameters.push_back(i);
+            }
+        }
     }
-    void check_fio_body(fio_decl& item)
+    void check_forge_body(forge_decl& item)
     {
         local_variables.clear();
-
         bool hasReturn = false;
 
         for (auto& block_item : item.block->items)
@@ -148,13 +154,17 @@ private:
                 item.ident
             );
     }
-    void walk_fio_call(const fio_call& item)
+    void walk_forge_call(const forge_call& item)
     {
         auto search = functions.find(item.ident.value);
         if (search == functions.end()) {
             throw CheckerError("Undefined Function", item.ident);
         }
-        const_cast<fio_call&>(item).ref = search->second.declaration;
+        const_cast<forge_call&>(item).ref = search->second.declaration;
+
+        if (search->second.parameters.size() != item.arguments.size()) {
+            throw CheckerError(std::format("argument count dont match the function {}", item.ident.value));
+        }
     }
     void walk_block_item(block_item& item)
     {
@@ -178,9 +188,9 @@ private:
             return;
         }
 
-        if (auto* call = dynamic_cast<fio_call*>(&item))
+        if (auto* call = dynamic_cast<forge_call*>(&item))
         {
-            walk_fio_call(*call);
+            walk_forge_call(*call);
             return;
         }
 
@@ -219,7 +229,6 @@ private:
             throw CheckerError("indentifier conversion failed : internal error",t);
         }
     }
-
     const VariableSymbol& find_variable(const token& name) const
     {
         auto local = local_variables.find(name.value);
@@ -271,8 +280,9 @@ private:
             call.ref = it->second.declaration;
 
             if (!call.args.empty()) {
-                throw CheckerError("Function arguments are not supported yet",call.ident);
-
+                if (it->second.parameters.size() != call.args.size()) {
+                    throw CheckerError("argument count dont match the function", call.ident);
+                }
             }
             return e.type = it->second.type;
         }
@@ -357,8 +367,6 @@ private:
         }
         return Type::Undefined;
     }
-
-
     void check_local_decl(local_decl_node& item)
     {
         const std::string& name = item.ident.value;

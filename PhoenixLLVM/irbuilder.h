@@ -245,7 +245,7 @@ public:
         // Declare all functions first.
         for (const auto& item : program.n_modules)
         {
-            if (auto* fio = dynamic_cast<const fio_decl*>(item.get()))
+            if (auto* fio = dynamic_cast<const forge_decl*>(item.get()))
                 declare_fio(*fio);
         }
 
@@ -263,7 +263,7 @@ public:
         // Generate function bodies.
         for (const auto& item : program.n_modules)
         {
-            if (auto* fio = dynamic_cast<const fio_decl*>(item.get()))
+            if (auto* fio = dynamic_cast<const forge_decl*>(item.get()))
                 define_fio(*fio);
         }
 
@@ -384,14 +384,14 @@ public:
                     }
                     return true;
     }
-    void declare_fio(const fio_decl& fio)
+    void declare_fio(const forge_decl& fio)
     {
         llvm::FunctionType* type = llvm::FunctionType::get(get_type(fio.ret), false);
         std::string llvmName = fio.ident.value;
         llvm::Function* function = llvm::Function::Create(type,llvm::Function::ExternalLinkage,llvmName,_module);
         _functions[fio.ident.value] = function;
     }
-    void define_fio(const fio_decl& fio)
+    void define_fio(const forge_decl& fio)
     {
         local_variables.clear();
 
@@ -410,7 +410,7 @@ public:
         if (fio.ret == Type::Void && !returned)
             _builder.CreateRetVoid();
     }
-    void visit_fio_call(const fio_call& call)
+    void visit_fio_call(const forge_call& call)
     {
         if (!call.ref) {
             std::cout << "ERROR: call.ref is nullptr\n";
@@ -442,7 +442,7 @@ public:
                 visit_print(*p);
             }
             else if (auto* c =
-                dynamic_cast<const fio_call*>(b.get()))
+                dynamic_cast<const forge_call*>(b.get()))
             {
                 visit_fio_call(*c);
             }

@@ -14,7 +14,7 @@ struct block_node;
 struct block_item;
 struct stmt;
 struct return_stmt;
-struct fio_decl;
+struct forge_decl;
 
 struct node {
 	virtual ~node() {};
@@ -123,13 +123,20 @@ struct binary_expr : expr {
 
 struct call_expr : expr {
 	token ident;
-	std::vector<std::unique_ptr<expr>> args;
-	const fio_decl* ref = nullptr;
+	std::vector<expr> args;
+	const forge_decl* ref = nullptr;
 
 	call_expr() {}
 	call_expr(token ident)
 		: expr(ExprKind::Call), ident(ident) {
 	}
+};
+
+struct parameter
+{
+	token ident;
+	Type type;
+	bool is_mutable = false;
 };
 
 
@@ -173,10 +180,11 @@ struct local_decl_node : block_item {
 	}
 };
 
-struct fio_decl : module {
+struct forge_decl : module {
 	token ident;
 	Type ret;
 	std::unique_ptr<block_node> block;
+	std::vector<parameter> parameters;
 };
 
 struct print_call : block_item {
@@ -184,9 +192,10 @@ struct print_call : block_item {
 	std::unique_ptr<expr> t_exp;
 };
 
-struct fio_call : stmt {
+struct forge_call : stmt {
 	token ident;
-	const fio_decl* ref = nullptr;
+	const forge_decl* ref = nullptr;
+	std::vector<expr> arguments;
 };
 struct return_stmt : stmt {
 	std::unique_ptr<expr> exp;
